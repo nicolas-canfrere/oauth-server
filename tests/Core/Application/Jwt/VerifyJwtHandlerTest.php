@@ -287,6 +287,126 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame('malformed_claims', $refusal->reason);
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function expectedTypes(): iterable
+    {
+        yield 'same type' => [self::HEADER, 'JWT'];
+        yield 'other case' => ['{"alg":"HS256","typ":"jwt"}', 'JWT'];
+        yield 'application prefix in the token' => ['{"alg":"HS256","typ":"application/jwt"}', 'JWT'];
+        yield 'application prefix and other case in the expectation' => ['{"alg":"HS256","typ":"at+jwt"}', 'application/AT+JWT'];
+    }
+
+    #[Test]
+    #[DataProvider('expectedTypes')]
+    public function it_should_accept_a_jwt_whose_type_is_the_expected_type(string $header, string $type): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $jwt = $handler(self::query(self::signedWithHeader($header), type: $type));
+
+        // THEN
+        self::assertSame($header, $jwt->headerJson);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function headersWithoutTheExpectedType(): iterable
+    {
+        yield 'other type' => ['{"alg":"HS256","typ":"at+jwt"}'];
+        yield 'other media type' => ['{"alg":"HS256","typ":"text/jwt"}'];
+        yield 'no typ' => ['{"alg":"HS256"}'];
+        yield 'typ that is a number' => ['{"alg":"HS256","typ":1}'];
+        yield 'empty typ' => ['{"alg":"HS256","typ":""}'];
+    }
+
+    #[Test]
+    #[DataProvider('headersWithoutTheExpectedType')]
+    public function it_should_refuse_a_jwt_whose_type_is_not_the_expected_type(string $header): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithHeader($header))));
+
+        // THEN
+        self::assertSame('unexpected_type', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_check_the_type_before_the_claims(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+        $token = TokenForge::hs256('rfc7515-a1', '{"alg":"HS256","typ":"at+jwt"}', '[]');
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query($token)));
+
+        // THEN
+        self::assertSame('unexpected_type', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function claimsWithARegisteredClaimOfAnotherType(): iterable
+    {
+        yield 'iss number' => ['{"iss":1}'];
+        yield 'sub object' => ['{"sub":{}}'];
+        yield 'aud with a number' => ['{"aud":[1]}'];
+        yield 'aud object' => ['{"aud":{"a":"b"}}'];
+        yield 'aud object with a numeric name' => ['{"aud":{"0":"b"}}'];
+        yield 'exp string' => ['{"exp":"1300819380"}'];
+        yield 'nbf boolean' => ['{"nbf":false}'];
+        yield 'iat string' => ['{"iat":"hier"}'];
+        yield 'jti number' => ['{"jti":1}'];
+        yield 'exp out of range' => ['{"exp":1e400}'];
+        yield 'nbf out of range' => ['{"nbf":-1e400}'];
+    }
+
+    #[Test]
+    #[DataProvider('claimsWithARegisteredClaimOfAnotherType')]
+    public function it_should_refuse_a_jwt_whose_registered_claim_has_another_json_type(string $claims): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(TokenForge::hs256('rfc7515-a1', self::HEADER, $claims))));
+
+        // THEN
+        self::assertSame('malformed_claims', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function wellTypedClaims(): iterable
+    {
+        yield 'unknown claim' => ['{"inconnu":[1,{"a":null}]}'];
+        yield 'decimal iat and string jti' => ['{"iat":1300819380.5,"jti":"x"}'];
+    }
+
+    #[Test]
+    #[DataProvider('wellTypedClaims')]
+    public function it_should_accept_a_jwt_whose_registered_claims_have_their_json_type(string $claims): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $jwt = $handler(self::query(TokenForge::hs256('rfc7515-a1', self::HEADER, $claims)));
+
+        // THEN
+        self::assertSame($claims, $jwt->claimsJson);
+    }
+
     #[Test]
     public function it_should_refuse_to_verify_with_a_key_whose_operations_exclude_verify(): void
     {
@@ -398,9 +518,9 @@ final class VerifyJwtHandlerTest extends TestCase
         return new VerifyJwtHandler(new MockClock(new \DateTimeImmutable('@' . $now)));
     }
 
-    private static function query(string $token, ?string $jwk = null): VerifyJwtQuery
+    private static function query(string $token, ?string $jwk = null, string $type = 'JWT'): VerifyJwtQuery
     {
-        return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', 'JWT', null, null, false);
+        return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', $type, null, null, false);
     }
 
     private static function signedWithHeader(string $header): string

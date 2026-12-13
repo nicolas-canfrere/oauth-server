@@ -518,7 +518,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: un jeton `alg: none` est refusé avec `algorithm_mismatch`, et `make mutation` passe.
 
 ### T07 — Type du jeton et types des claims
-- Status: todo
+- Status: done
 - Implements: INV-31, INV-32, CON-04 (« Vérifier un JWT », étapes 8 et 9), CON-06, DEC-04, DEC-15, DEC-25, SC-28,
   SC-29
 - Files: modify `src/Core/Domain/Jwt/Jwt.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`

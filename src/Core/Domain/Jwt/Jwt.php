@@ -26,7 +26,8 @@ final class Jwt
             throw new RefusalException(RefusalReason::InvalidType, 'The type is not made of the allowed characters.');
         }
 
-        if (!self::areValidClaims($claimsJson)) {
+        $claims = self::wellTypedClaims($claimsJson);
+        if ($claims === null || !self::followsTheUriRule($claims)) {
             throw new RefusalException(RefusalReason::InvalidClaims, 'The claims are not a JSON object of well-typed registered claims.');
         }
 
@@ -36,7 +37,8 @@ final class Jwt
     }
 
     /**
-     * Verifies, in the order of CON-04, that the key can verify, then the JWS, then that the claims are a JSON object.
+     * Verifies, in the order of CON-04, that the key can verify, then the JWS, then the type, then that the claims are
+     * a JSON object of well-typed registered claims. The URI rule of the signature does not apply here (DEC-25).
      */
     public static function verify(string $token, Key $key, Expectations $expectations, int $now): DecodedJwt
     {
@@ -45,25 +47,55 @@ final class Jwt
         }
 
         $jws = Jws::verify($token, $key);
-        $claims = Json::members($jws->payload) ?? throw new RefusalException(RefusalReason::MalformedClaims, 'The claims are not a JSON object in UTF-8.');
+        if (!self::hasTheExpectedType($jws->header, $expectations->type)) {
+            throw new RefusalException(RefusalReason::UnexpectedType, 'The type of the token is not the expected type.');
+        }
+
+        $claims = self::wellTypedClaims($jws->payload) ?? throw new RefusalException(RefusalReason::MalformedClaims, 'The claims are not a JSON object of well-typed registered claims.');
 
         return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims);
     }
 
-    private static function areValidClaims(string $claimsJson): bool
+    /**
+     * INV-31: the two types are compared without regard to case, once `application/` is added to the one that has no
+     * `/`.
+     *
+     * @param array<mixed> $header
+     */
+    private static function hasTheExpectedType(array $header, string $expected): bool
+    {
+        $type = $header['typ'] ?? null;
+
+        return \is_string($type) && self::mediaType($type) === self::mediaType($expected);
+    }
+
+    private static function mediaType(string $type): string
+    {
+        $type = strtolower($type);
+
+        return str_contains($type, '/') ? $type : 'application/' . $type;
+    }
+
+    /**
+     * Decodes the claims in array mode, or returns null when they are not a JSON object in UTF-8 whose registered
+     * claims have the JSON type of CON-06. The same check serves the signature and the verification.
+     *
+     * @return array<mixed>|null
+     */
+    private static function wellTypedClaims(string $claimsJson): ?array
     {
         $claims = Json::object($claimsJson);
         if ($claims === null) {
-            return false;
+            return null;
         }
 
         foreach (get_object_vars($claims) as $name => $value) {
             if (!self::hasItsType($name, $value)) {
-                return false;
+                return null;
             }
         }
 
-        return true;
+        return Json::members($claimsJson);
     }
 
     /**
@@ -73,9 +105,8 @@ final class Jwt
     private static function hasItsType(int|string $name, mixed $value): bool
     {
         return match ($name) {
-            'iss', 'sub' => self::isStringOrUri($value),
+            'iss', 'sub', 'jti' => \is_string($value),
             'aud' => self::isAudience($value),
-            'jti' => \is_string($value),
             'exp', 'nbf', 'iat' => \is_int($value) || \is_float($value) && is_finite($value),
             default => true,
         };
@@ -83,13 +114,31 @@ final class Jwt
 
     private static function isAudience(mixed $value): bool
     {
-        $audiences = \is_array($value) ? $value : [$value];
+        $audiences = self::audiences($value);
 
-        return $audiences === array_filter($audiences, self::isStringOrUri(...));
+        return $audiences === array_filter($audiences, \is_string(...));
     }
 
-    private static function isStringOrUri(mixed $value): bool
+    /**
+     * INV-21, at the signature only: no value of `iss`, `sub` or `aud` contains `:` without starting with a URI
+     * scheme. The claims are well typed: `iss` and `sub` are strings, `aud` a string or a list of strings.
+     *
+     * @param array<mixed> $claims
+     */
+    private static function followsTheUriRule(array $claims): bool
     {
-        return \is_string($value) && preg_match(self::NOT_A_URI, $value) !== 1;
+        $values = [$claims['iss'] ?? '', $claims['sub'] ?? '', ...self::audiences($claims['aud'] ?? [])];
+
+        return preg_grep(self::NOT_A_URI, $values) === [];
+    }
+
+    /**
+     * `aud` is a single value or an array of values: reads either as an array.
+     *
+     * @return array<mixed>
+     */
+    private static function audiences(mixed $value): array
+    {
+        return \is_array($value) ? $value : [$value];
     }
 }
