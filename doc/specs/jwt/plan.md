@@ -796,7 +796,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   `make mutation` passe.
 
 ### T14 — Signer et vérifier en `RS256`
-- Status: todo
+- Status: done
 - Implements: INV-17 (`RS256`), INV-27, INV-41, CON-04 (`invalid_key` à la signature, `invalid_signature`),
   DEC-27, SC-01, SC-02, SC-25, SC-42
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`,

@@ -22,7 +22,8 @@ final class Key
     // The members of an RSA JWK that come all together or not at all.
     private const array RSA_PRIME_MEMBERS = ['p', 'q', 'dp', 'dq', 'qi'];
 
-    private const array RSA_PRIVATE_MEMBERS = ['d', ...self::RSA_PRIME_MEMBERS];
+    // The private members of an RSA JWK, and the name OpenSSL gives to each.
+    private const array RSA_PRIVATE_COMPONENTS = ['d' => 'd', 'p' => 'p', 'q' => 'q', 'dp' => 'dmp1', 'dq' => 'dmq1', 'qi' => 'iqmp'];
 
     private const array OPERATIONS = ['sign', 'verify'];
 
@@ -30,12 +31,16 @@ final class Key
      * @param array<string>|null $operations the `key_ops` of the JWK, or null when it has none
      * @param bool               $private    true for an `oct` key, and for an asymmetric key whose JWK has `d`
      * @param string             $secret     the `k` of an `oct` key, empty for an asymmetric key
+     * @param \OpenSSLAsymmetricKey|null $publicKey  the public part of an asymmetric key, null for an `oct` key
+     * @param \OpenSSLAsymmetricKey|null $privateKey the private part of an asymmetric key, null for a public key
      */
     private function __construct(
         private readonly Algorithm $algorithm,
         private readonly ?array $operations,
         private readonly bool $private,
         private readonly string $secret = '',
+        private readonly ?\OpenSSLAsymmetricKey $publicKey = null,
+        private readonly ?\OpenSSLAsymmetricKey $privateKey = null,
     ) {}
 
     public static function fromJwk(string $jwk, ?string $algorithm): self
@@ -76,7 +81,8 @@ final class Key
 
         $this->checkImplemented();
 
-        return $this->hmac($signingInput);
+        // Only an asymmetric key holds an OpenSSL key: an `oct` key signs with its secret.
+        return $this->privateKey === null ? $this->hmac($signingInput) : $this->signedWithOpenSsl($signingInput, $this->privateKey);
     }
 
     public function verify(string $signingInput, string $signature): bool
@@ -88,7 +94,7 @@ final class Key
         $this->checkImplemented();
 
         // Constant-time comparison (RFC7518-3.2-2, DEC-24): never `===`.
-        return hash_equals($this->hmac($signingInput), $signature);
+        return $this->publicKey === null ? hash_equals($this->hmac($signingInput), $signature) : $this->verifiedWithOpenSsl($signingInput, $signature);
     }
 
     private static function fromOctJwk(Jwk $members, ?string $requested): self
@@ -104,21 +110,28 @@ final class Key
 
     private static function fromRsaJwk(Jwk $members, ?string $requested): self
     {
-        $modulus = self::rsaInteger($members, 'n');
-        self::rsaInteger($members, 'e');
-        foreach (array_filter(self::RSA_PRIVATE_MEMBERS, $members->has(...)) as $member) {
-            self::rsaInteger($members, $member);
+        $public = ['n' => self::rsaInteger($members, 'n'), 'e' => self::rsaInteger($members, 'e')];
+        $components = $public;
+        foreach (self::RSA_PRIVATE_COMPONENTS as $member => $component) {
+            if ($members->has($member)) {
+                $components[$component] = self::rsaInteger($members, $member);
+            }
         }
 
         $private = $members->has('d');
         self::checkRsaPrimes($members, $private);
         [$algorithm, $operations] = self::declaredUsage($members, $requested, 'RSA');
-        if (self::bitLength($modulus) < self::MINIMUM_MODULUS_BITS) {
+        if (self::bitLength($public['n']) < self::MINIMUM_MODULUS_BITS) {
             throw new RefusalException(RefusalReason::WeakKey, 'The modulus of the key is too short.');
         }
 
-        // No OpenSSL key yet: OpenSSL refuses no RSA key built from its members, so nothing reaches `invalid_key` here.
-        return new self($algorithm, $operations, $private);
+        // Built from n and e even for a private key: `openssl_verify` refuses a private RSA key built from its members.
+        $pem = \sprintf("-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----", base64_encode(Der::rsaSubjectPublicKeyInfo($public['n'], $public['e'])));
+        $publicKey = self::built(openssl_pkey_get_public($pem));
+        // OpenSSL refuses no RSA key built from its members, even a wrong one: the signature checks it (INV-41).
+        $privateKey = $private ? self::built(openssl_pkey_new(['rsa' => $components])) : null;
+
+        return new self($algorithm, $operations, $private, '', $publicKey, $privateKey);
     }
 
     /**
@@ -279,14 +292,37 @@ final class Key
     }
 
     /**
-     * Keeps an asymmetric key away from the HS256 computation, whose secret would be empty, until its algorithm is
-     * written: not a refusal of the spec, but code that does not exist yet.
+     * Keeps an EC key away from the HS256 computation, whose secret would be empty, until its algorithm is written:
+     * not a refusal of the spec, but code that does not exist yet.
      */
     private function checkImplemented(): void
     {
-        if ($this->algorithm !== Algorithm::HS256) {
+        if ($this->algorithm === Algorithm::ES256) {
             throw new \LogicException('Not implemented.');
         }
+    }
+
+    /**
+     * An asymmetric signature is verified with the public key before it is returned (INV-41, DEC-27): a failure of
+     * `openssl_sign` and a signature that does not verify are the same refusal, the first one being unreachable alone.
+     */
+    private function signedWithOpenSsl(string $signingInput, \OpenSSLAsymmetricKey $privateKey): string
+    {
+        $signature = openssl_sign($signingInput, $written, $privateKey, \OPENSSL_ALGO_SHA256) ? $written : null;
+        if (!\is_string($signature) || !$this->verifiedWithOpenSsl($signingInput, $signature)) {
+            throw new RefusalException(RefusalReason::InvalidKey, 'The key produces a signature that does not verify.');
+        }
+
+        return $signature;
+    }
+
+    /**
+     * Any other result of `openssl_verify` than 1, an error included, is a mismatch (CON-04). Unlike `verify`, it
+     * ignores `key_ops`: the check of a signature just produced is not a use of the key.
+     */
+    private function verifiedWithOpenSsl(string $signingInput, string $signature): bool
+    {
+        return $this->publicKey !== null && openssl_verify($signingInput, $signature, $this->publicKey, \OPENSSL_ALGO_SHA256) === 1;
     }
 
     private function hmac(string $signingInput): string

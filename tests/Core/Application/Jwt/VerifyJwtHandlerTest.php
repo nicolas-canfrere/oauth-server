@@ -276,33 +276,38 @@ final class VerifyJwtHandlerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string, string}>
+     * @return iterable<string, array{VerifyJwtQuery}>
      */
     public static function badSignatures(): iterable
     {
         $token = RfcVectors::token('rfc7515-a1');
         [$header, $claims, $signature] = explode('.', $token);
         $signatureBytes = (string) base64_decode(strtr($signature, '-_', '+/'), true);
+        $rsaToken = RfcVectors::token('rfc7515-a2');
+        [$rsaHeader, , $rsaSignature] = explode('.', $rsaToken);
 
-        yield 'claims replaced' => [TokenForge::fromParts($header, RfcVectors::b64('{"iss":"eve"}'), $signature), self::keyHs()];
-        yield 'other key' => [$token, RfcVectors::jwkJson('rfc7520-44')];
-        yield 'empty signature' => [TokenForge::fromParts($header, $claims, ''), self::keyHs()];
-        yield 'signature cut to 31 bytes' => [TokenForge::fromParts($header, $claims, RfcVectors::b64(substr($signatureBytes, 0, 31))), self::keyHs()];
+        yield 'claims replaced' => [self::query(TokenForge::fromParts($header, RfcVectors::b64('{"iss":"eve"}'), $signature))];
+        yield 'other key' => [self::query($token, RfcVectors::jwkJson('rfc7520-44'))];
+        yield 'empty signature' => [self::query(TokenForge::fromParts($header, $claims, ''))];
+        yield 'signature cut to 31 bytes' => [self::query(TokenForge::fromParts($header, $claims, RfcVectors::b64(substr($signatureBytes, 0, 31))))];
         yield 'key carried by the header' => [
-            TokenForge::hs256('rfc7520-44', '{"alg":"HS256","typ":"JWT",' . self::keyParameters() . '}', '{}'),
-            self::keyHs(),
+            self::query(TokenForge::hs256('rfc7520-44', '{"alg":"HS256","typ":"JWT",' . self::keyParameters() . '}', '{}')),
         ];
+        yield 'claims of an RSA token replaced' => [self::rsaQuery(TokenForge::fromParts($rsaHeader, RfcVectors::b64('{"iss":"eve"}'), $rsaSignature))];
+        yield 'other RSA key' => [self::rsaQuery($rsaToken, 'rfc7520-41')];
+        yield 'RSA signature over SHA-512' => [self::rsaQuery(TokenForge::rsa('rfc7515-a2', '{"alg":"RS256"}', '{}', \OPENSSL_ALGO_SHA512))];
+        yield 'HMAC with an empty secret facing an RSA key' => [self::rsaQuery(TokenForge::hs256WithSecret('', '{"alg":"RS256","typ":"JWT"}', '{}'))];
     }
 
     #[Test]
     #[DataProvider('badSignatures')]
-    public function it_should_refuse_a_token_whose_signature_does_not_match(string $token, string $jwk): void
+    public function it_should_refuse_a_token_whose_signature_does_not_match(VerifyJwtQuery $query): void
     {
         // GIVEN
         $handler = self::handler();
 
         // WHEN
-        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query($token, $jwk)));
+        $refusal = self::captureJwtRefusal(static fn() => $handler($query));
 
         // THEN
         self::assertSame('invalid_signature', $refusal->reason);
@@ -916,11 +921,11 @@ final class VerifyJwtHandlerTest extends TestCase
     }
 
     /**
-     * Verifies with the public key of the vector rfc7515-a2, bound to RS256.
+     * Verifies with the public key of an RSA vector, rfc7515-a2 by default, bound to RS256.
      */
-    private static function rsaQuery(string $token): VerifyJwtQuery
+    private static function rsaQuery(string $token, string $vector = 'rfc7515-a2'): VerifyJwtQuery
     {
-        return new VerifyJwtQuery($token, RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256', 'JWT', null, null, false);
+        return new VerifyJwtQuery($token, RfcVectors::publicJwkJson($vector), 'RS256', 'JWT', null, null, false);
     }
 
     /**

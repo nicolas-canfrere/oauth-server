@@ -28,6 +28,20 @@ final class TokenForge
         return $signingInput . '.' . RfcVectors::b64($signature);
     }
 
+    /**
+     * Signs the header and the payload with RSASSA-PKCS1-v1_5 and the private RSA key of the vector, using the
+     * OpenSSL digest `$algorithm`, such as `OPENSSL_ALGO_SHA512`.
+     */
+    public static function rsa(string $vector, string $headerJson, string $payload, int $algorithm): string
+    {
+        $signingInput = RfcVectors::b64($headerJson) . '.' . RfcVectors::b64($payload);
+        if (!openssl_sign($signingInput, $signature, RfcVectors::rsaPrivateKey($vector), $algorithm) || !\is_string($signature)) {
+            throw new \UnexpectedValueException(\sprintf('OpenSSL cannot sign with the RSA key of the vector "%s".', $vector));
+        }
+
+        return $signingInput . '.' . RfcVectors::b64($signature);
+    }
+
     public static function fromParts(string $headerPart, string $payloadPart, string $signaturePart): string
     {
         return $headerPart . '.' . $payloadPart . '.' . $signaturePart;

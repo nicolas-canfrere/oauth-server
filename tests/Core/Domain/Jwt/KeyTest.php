@@ -398,32 +398,6 @@ final class KeyTest extends TestCase
     }
 
     #[Test]
-    public function it_should_not_sign_with_an_rsa_key_yet(): void
-    {
-        // GIVEN
-        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a2'), 'RS256');
-
-        // THEN
-        $this->expectException(\LogicException::class);
-
-        // WHEN
-        $key->sign('x');
-    }
-
-    #[Test]
-    public function it_should_not_verify_with_an_rsa_key_yet(): void
-    {
-        // GIVEN
-        $key = Key::fromJwk(RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256');
-
-        // THEN
-        $this->expectException(\LogicException::class);
-
-        // WHEN
-        $key->verify('x', hash_hmac('sha256', 'x', '', true));
-    }
-
-    #[Test]
     public function it_should_not_sign_with_an_ec_key_yet(): void
     {
         // GIVEN
@@ -450,20 +424,22 @@ final class KeyTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
-    public static function hs256Vectors(): iterable
+    public static function reproducibleVectors(): iterable
     {
-        yield 'rfc7515-a1' => ['rfc7515-a1'];
-        yield 'rfc7520-44' => ['rfc7520-44'];
+        yield 'rfc7515-a1' => ['rfc7515-a1', 'HS256'];
+        yield 'rfc7515-a2' => ['rfc7515-a2', 'RS256'];
+        yield 'rfc7520-41' => ['rfc7520-41', 'RS256'];
+        yield 'rfc7520-44' => ['rfc7520-44', 'HS256'];
     }
 
     #[Test]
-    #[DataProvider('hs256Vectors')]
-    public function it_should_reproduce_the_published_hs256_signature_of_a_vector(string $vector): void
+    #[DataProvider('reproducibleVectors')]
+    public function it_should_reproduce_the_published_signature_of_a_vector(string $vector, string $algorithm): void
     {
         // GIVEN
-        $key = Key::fromJwk(RfcVectors::jwkJson($vector), 'HS256');
+        $key = Key::fromJwk(RfcVectors::jwkJson($vector), $algorithm);
         [$header, $payload, $signature] = explode('.', RfcVectors::token($vector));
 
         // WHEN

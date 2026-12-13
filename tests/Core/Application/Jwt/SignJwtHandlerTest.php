@@ -179,6 +179,22 @@ final class SignJwtHandlerTest extends TestCase
     }
 
     #[Test]
+    public function it_should_refuse_to_sign_with_a_private_rsa_key_whose_signature_does_not_verify(): void
+    {
+        // GIVEN
+        $handler = new SignJwtHandler();
+        $jwk = self::rsaJwkWithWrongD();
+        $key = Key::fromJwk($jwk, 'RS256');
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(new SignJwtCommand($jwk, 'RS256', 'JWT', '{}')));
+
+        // THEN
+        self::assertTrue($key->canSign());
+        self::assertSame('invalid_key', $refusal->reason);
+    }
+
+    #[Test]
     public function it_should_keep_the_message_of_the_refusal_of_the_domain(): void
     {
         // GIVEN
@@ -191,6 +207,19 @@ final class SignJwtHandlerTest extends TestCase
 
         // THEN
         self::assertSame($domainRefusal->getMessage(), $refusal->getMessage());
+    }
+
+    /**
+     * The key of the vector rfc7515-a2 reduced to `n`, `e` and `d`, the last byte of `d` XOR 0x02: OpenSSL loads it
+     * and signs with it, but its signature does not verify.
+     */
+    private static function rsaJwkWithWrongD(): string
+    {
+        $member = RfcVectors::jwk('rfc7515-a2')['d'];
+        $d = \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
+        $wrongD = substr($d, 0, -1) . \chr(\ord(substr($d, -1)) ^ 0x02);
+
+        return RfcVectors::jwkJson('rfc7515-a2', ['d' => RfcVectors::b64($wrongD)], ['p', 'q', 'dp', 'dq', 'qi']);
     }
 
     private static function command(string $type, string $claims): SignJwtCommand
