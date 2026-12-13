@@ -917,7 +917,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: SC-17 passe, et `make mutation` passe.
 
 ### T17 — Commande `app:jwt:sign`
-- Status: todo
+- Status: done
 - Implements: INV-15, INV-50, INV-52, INV-53, CON-01, CON-04 (`invalid_usage`), DEC-11, DEC-20, SC-18, SC-39, SC-40
 - Files: create `src/UserInterface/Cli/SignJwtConsoleCommand.php`,
   `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
@@ -937,7 +937,8 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   - SC-39 : les quatre lignes `app:jwt:sign`. Code 1, sortie standard vide, sortie d'erreur
     qui commence par `<motif>:`.
   - SC-40 : les cinq lignes `app:jwt:sign`. Une option absente n'est pas passée à
-    `execute` ; `--key=` est `['--key' => '']`.
+    `execute` ; `--key=` est `['--key' => '']`. Ajoute, pour INV-53 : une option donnée sans valeur, `--typ`
+    seul (`['--typ' => null]`), puis `--key` seul → code 1, `invalid_usage:` en tête de la sortie d'erreur.
   - SC-18 : les trois lignes `app:jwt:sign`. Pour chaque membre `k`, `d`, `p`, `q`, `dp`,
     `dq`, `qi` du fichier, ni la sortie standard ni la sortie d'erreur ne contiennent sa valeur base64url, ni
     ses octets décodés.
@@ -949,8 +950,10 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
      `LogicException`.
   2. `#[AsCommand(name: 'app:jwt:sign', description: '…')] final class SignJwtConsoleCommand extends Command`,
      constructeur `(private readonly SignJwtHandler $handler)`. `configure` déclare les options `key`, `alg`,
-     `typ` en `InputOption::VALUE_REQUIRED` et l'argument `claims` en `InputArgument::OPTIONAL` : c'est la
-     commande qui contrôle leur présence. `execute` :
+     `typ` en `InputOption::VALUE_OPTIONAL` et l'argument `claims` en `InputArgument::OPTIONAL` : c'est la
+     commande qui contrôle leur présence. Pas `VALUE_REQUIRED` : pour une option donnée sans valeur (`--typ`
+     seul), Symfony Console lèverait sa propre erreur avant `execute`, sans le motif `invalid_usage` (INV-52,
+     INV-53). Avec `VALUE_OPTIONAL`, cette option vaut `null`, comme une option absente. `execute` :
      - `invalid_usage` si `--key`, `--typ` ou `claims` vaut `null`, ou si le fichier de clé n'est pas lisible.
        Une valeur vide compte comme donnée. Lecture du fichier : `is_file($path)` d'abord, car
        `file_get_contents('')` lève `ValueError` ; puis un `file_get_contents` dont le `false` est le même refus,
@@ -989,7 +992,9 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   - INV-51 : un JWT signé avec les claims `{"note":"<info>x</info>"}` est rendu tel quel sur
     la sortie standard, balises comprises.
   - SC-39 : les six lignes `app:jwt:verify`, instant courant 1300819379.
-  - SC-40 : les dix lignes `app:jwt:verify`.
+  - SC-40 : les dix lignes `app:jwt:verify`. Ajoute, pour INV-53 : une option donnée sans valeur
+    (`['--typ' => null]`, puis `['--iss' => null]` sans `--no-iss`) → code 1, `invalid_usage:` en tête de la
+    sortie d'erreur ; et `['--leeway' => null]` se comporte comme `--leeway` absent (tolérance par défaut).
   - SC-18 : la ligne `app:jwt:verify`.
   - INV-52 : lancée sans `capture_stderr_separately` et sans `--typ`, la commande rend le
     code 1 et `getDisplay()` commence par `invalid_usage:`.
@@ -1003,7 +1008,9 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
      `LogicException`.
   2. `#[AsCommand(name: 'app:jwt:verify', description: '…')] final class VerifyJwtConsoleCommand extends Command`,
      constructeur `(private readonly VerifyJwtHandler $handler)`. `configure` : options `key`, `alg`, `typ`,
-     `iss`, `aud`, `leeway` en `InputOption::VALUE_REQUIRED` ; `no-iss`, `no-aud`, `no-exp` en
+     `iss`, `aud`, `leeway` en `InputOption::VALUE_OPTIONAL` (pas `VALUE_REQUIRED` : pour une option donnée sans
+     valeur, Symfony Console lèverait sa propre erreur avant `execute`, sans motif ; avec `VALUE_OPTIONAL` elle
+     vaut `null`, comme une option absente) ; `no-iss`, `no-aud`, `no-exp` en
      `InputOption::VALUE_NONE` ; argument `token` en `InputArgument::OPTIONAL`. `execute` :
      - `invalid_usage` si `--key`, `--typ` ou `token` vaut `null` ; si `--iss` et `--no-iss` sont donnés tous
        les deux, ou aucun des deux ; de même pour `--aud` et `--no-aud` ; si `--leeway` est donné et que
