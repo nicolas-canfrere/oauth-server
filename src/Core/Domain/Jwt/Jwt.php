@@ -38,8 +38,8 @@ final class Jwt
 
     /**
      * Verifies, in the order of CON-04, that the key can verify, then the JWS, then the type, then that the claims are
-     * a JSON object of well-typed registered claims, then the issuer, then the audience. The URI rule of the signature
-     * does not apply here (DEC-25).
+     * a JSON object of well-typed registered claims, then the issuer, then the audience, then the expiration, then
+     * `nbf`. The URI rule of the signature does not apply here (DEC-25).
      */
     public static function verify(string $token, Key $key, Expectations $expectations, int $now): DecodedJwt
     {
@@ -62,7 +62,35 @@ final class Jwt
             throw new RefusalException(RefusalReason::AudienceMismatch, 'The audience of the token is not the expected audience.');
         }
 
+        self::checkTheValidityPeriod($claims, $expectations, $now);
+
         return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims);
+    }
+
+    /**
+     * Steps 12 to 14 of CON-04 (INV-36 to INV-38): `exp` is required unless waived, and a present `exp` is checked
+     * even with the waiver. `exp` and `nbf` may be decimals: they are compared as they are, never rounded.
+     *
+     * @param array<mixed> $claims well typed: `exp` and `nbf`, when present, are numbers (CON-06)
+     */
+    private static function checkTheValidityPeriod(array $claims, Expectations $expectations, int $now): void
+    {
+        /** @var int|float|null $expiration */
+        $expiration = $claims['exp'] ?? null;
+        /** @var int|float|null $notBefore */
+        $notBefore = $claims['nbf'] ?? null;
+
+        if ($expiration === null && $expectations->expirationRequired) {
+            throw new RefusalException(RefusalReason::MissingExpiration, 'The token has no expiration.');
+        }
+
+        if ($expiration !== null && $now >= $expiration + $expectations->leeway) {
+            throw new RefusalException(RefusalReason::Expired, 'The token has expired.');
+        }
+
+        if ($notBefore !== null && $now < $notBefore - $expectations->leeway) {
+            throw new RefusalException(RefusalReason::NotYetValid, 'The token is not valid yet.');
+        }
     }
 
     /**

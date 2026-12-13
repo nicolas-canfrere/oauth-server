@@ -575,7 +575,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: SC-30, SC-31 et SC-27 passent en entier, et `make mutation` passe.
 
 ### T09 — Expiration, `nbf`, tolérance et ordre complet
-- Status: todo
+- Status: done
 - Implements: INV-33, INV-36, INV-37, INV-38, INV-39, INV-40, CON-04 (« Vérifier un JWT », étapes 12 à 14),
   DEC-05, DEC-06, SC-06, SC-32, SC-33, SC-34, SC-36
 - Files: modify `src/Core/Domain/Jwt/Jwt.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`

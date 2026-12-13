@@ -526,6 +526,181 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame('issuer_mismatch', $refusal->reason);
     }
 
+    /**
+     * @return iterable<string, array{string, int, ?int}>
+     */
+    public static function expirationsNotReached(): iterable
+    {
+        yield 'within the default leeway' => ['1000', 1029, null];
+        yield 'before exp with no leeway' => ['1000', 999, 0];
+        yield 'within the maximum leeway' => ['1000', 1299, 300];
+        yield 'before a decimal exp with no leeway' => ['1000.5', 1000, 0];
+    }
+
+    #[Test]
+    #[DataProvider('expirationsNotReached')]
+    public function it_should_accept_a_jwt_whose_expiration_plus_the_leeway_is_not_reached(string $expiration, int $now, ?int $leeway): void
+    {
+        // GIVEN
+        $handler = self::handler($now);
+        $claims = '{"exp":' . $expiration . '}';
+
+        // WHEN
+        $jwt = $handler(self::timedQuery(self::signedWithClaims($claims), $leeway));
+
+        // THEN
+        self::assertSame($claims, $jwt->claimsJson);
+    }
+
+    /**
+     * @return iterable<string, array{string, int, ?int, bool}>
+     */
+    public static function expirationsReached(): iterable
+    {
+        yield 'at the end of the default leeway' => ['1000', 1030, null, true];
+        yield 'at exp with no leeway' => ['1000', 1000, 0, true];
+        yield 'at the end of the maximum leeway' => ['1000', 1300, 300, true];
+        yield 'after a decimal exp with no leeway' => ['1000.5', 1001, 0, true];
+        yield 'at exp with the expiration waiver' => ['1000', 1000, 0, false];
+    }
+
+    #[Test]
+    #[DataProvider('expirationsReached')]
+    public function it_should_refuse_a_jwt_whose_expiration_plus_the_leeway_is_reached_even_with_the_expiration_waiver(string $expiration, int $now, ?int $leeway, bool $expirationRequired): void
+    {
+        // GIVEN
+        $handler = self::handler($now);
+        $token = self::signedWithClaims('{"exp":' . $expiration . '}');
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::timedQuery($token, $leeway, $expirationRequired)));
+
+        // THEN
+        self::assertSame('expired', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_refuse_a_jwt_without_expiration_unless_the_expiration_is_waived(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::timedQuery(self::signedWithClaims('{"iss":"joe"}'))));
+
+        // THEN
+        self::assertSame('missing_expiration', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_accept_a_jwt_without_expiration_with_the_expiration_waiver(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $jwt = $handler(self::timedQuery(self::signedWithClaims('{"iss":"joe"}'), expirationRequired: false));
+
+        // THEN
+        self::assertSame('{"iss":"joe"}', $jwt->claimsJson);
+    }
+
+    /**
+     * @return iterable<string, array{int, ?int}>
+     */
+    public static function notBeforesReached(): iterable
+    {
+        yield 'at the start of the default leeway' => [970, null];
+        yield 'at nbf with no leeway' => [1000, 0];
+    }
+
+    #[Test]
+    #[DataProvider('notBeforesReached')]
+    public function it_should_accept_a_jwt_whose_not_before_minus_the_leeway_is_reached(int $now, ?int $leeway): void
+    {
+        // GIVEN
+        $handler = self::handler($now);
+
+        // WHEN
+        $jwt = $handler(self::timedQuery(self::signedWithClaims('{"nbf":1000}'), $leeway, false));
+
+        // THEN
+        self::assertSame('{"nbf":1000}', $jwt->claimsJson);
+    }
+
+    /**
+     * @return iterable<string, array{int, ?int}>
+     */
+    public static function notBeforesNotReached(): iterable
+    {
+        yield 'before the start of the default leeway' => [969, null];
+        yield 'before nbf with no leeway' => [999, 0];
+    }
+
+    #[Test]
+    #[DataProvider('notBeforesNotReached')]
+    public function it_should_refuse_a_jwt_whose_not_before_minus_the_leeway_is_not_reached(int $now, ?int $leeway): void
+    {
+        // GIVEN
+        $handler = self::handler($now);
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::timedQuery(self::signedWithClaims('{"nbf":1000}'), $leeway, false)));
+
+        // THEN
+        self::assertSame('not_yet_valid', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_verify_the_jwt_of_the_rfc_example_with_its_issuer_and_no_leeway_one_second_before_its_expiration(): void
+    {
+        // GIVEN
+        $handler = self::handler(1300819379);
+        $query = new VerifyJwtQuery(RfcVectors::token('rfc7515-a1'), self::keyHs(), 'HS256', 'JWT', 'joe', null, true, 0);
+
+        // WHEN
+        $jwt = $handler($query);
+
+        // THEN
+        self::assertSame('joe', $jwt->claims['iss']);
+        self::assertSame(1300819380, $jwt->claims['exp']);
+        self::assertTrue($jwt->claims['http://example.com/is_root']);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function tokensFailingSeveralChecks(): iterable
+    {
+        yield 'crit, and alg of another key' => [TokenForge::hs256('rfc7515-a1', '{"alg":"RS256","crit":["x"]}', '{}'), 'unsupported_critical_parameter'];
+        yield 'alg of another key, and other signing key' => [TokenForge::hs256('rfc7520-44', '{"alg":"RS256","typ":"at+jwt"}', '{"exp":1}'), 'algorithm_mismatch'];
+        yield 'other signing key, and other type' => [TokenForge::hs256('rfc7520-44', '{"alg":"HS256","typ":"at+jwt"}', '{"exp":1}'), 'invalid_signature'];
+        yield 'other type, and claims that are an array' => [TokenForge::hs256('rfc7515-a1', '{"alg":"HS256","typ":"at+jwt"}', '[]'), 'unexpected_type'];
+        yield 'exp that is a string, and other issuer' => [self::signedWithClaims('{"iss":"eve","exp":"x"}'), 'malformed_claims'];
+        yield 'other issuer, and other audience' => [self::signedWithClaims('{"iss":"eve","aud":"autre","exp":1}'), 'issuer_mismatch'];
+        yield 'other audience, and expired' => [self::signedWithClaims('{"iss":"joe","aud":"autre","exp":1}'), 'audience_mismatch'];
+        yield 'no exp, and nbf not reached' => [self::signedWithClaims('{"iss":"joe","aud":"api","nbf":9000}'), 'missing_expiration'];
+        yield 'expired, and nbf not reached' => [self::signedWithClaims('{"iss":"joe","aud":"api","exp":1,"nbf":9000}'), 'expired'];
+        yield 'nbf not reached' => [self::signedWithClaims('{"iss":"joe","aud":"api","exp":9999,"nbf":9000}'), 'not_yet_valid'];
+    }
+
+    #[Test]
+    #[DataProvider('tokensFailingSeveralChecks')]
+    public function it_should_give_the_reason_of_the_first_check_that_fails_and_return_no_header_nor_claims(string $token, string $expected): void
+    {
+        // GIVEN
+        $handler = self::handler(2000);
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(new VerifyJwtQuery($token, self::keyHs(), 'HS256', 'JWT', 'joe', 'api')));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+        self::assertStringNotContainsString('eve', $refusal->getMessage());
+        self::assertStringNotContainsString('autre', $refusal->getMessage());
+        self::assertStringNotContainsString('at+jwt', $refusal->getMessage());
+    }
+
     #[Test]
     public function it_should_refuse_to_verify_with_a_key_whose_operations_exclude_verify(): void
     {
@@ -640,6 +815,17 @@ final class VerifyJwtHandlerTest extends TestCase
     private static function query(string $token, ?string $jwk = null, string $type = 'JWT', ?string $issuer = null, ?string $audience = null): VerifyJwtQuery
     {
         return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', $type, $issuer, $audience, false);
+    }
+
+    /**
+     * The expectations of the checks of time: type `JWT`, issuer and audience waived. A null leeway is not passed to
+     * the query, which then uses its default leeway.
+     */
+    private static function timedQuery(string $token, ?int $leeway = null, bool $expirationRequired = true): VerifyJwtQuery
+    {
+        return $leeway === null
+            ? new VerifyJwtQuery($token, self::keyHs(), 'HS256', 'JWT', null, null, $expirationRequired)
+            : new VerifyJwtQuery($token, self::keyHs(), 'HS256', 'JWT', null, null, $expirationRequired, $leeway);
     }
 
     private static function signedWithClaims(string $claims): string
