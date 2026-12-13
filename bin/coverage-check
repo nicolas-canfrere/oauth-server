@@ -1,0 +1,51 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+// Fails when the statement coverage of a PHPUnit Clover report is below the threshold.
+// Usage: bin/coverage-check <clover.xml> [threshold]
+
+$report = $argv[1] ?? 'var/coverage/clover.xml';
+$threshold = (float) ($argv[2] ?? 100);
+
+if (!is_file($report)) {
+    fwrite(\STDERR, sprintf("Clover report \"%s\" not found.\n", $report));
+    exit(2);
+}
+
+$xml = simplexml_load_file($report);
+if (false === $xml) {
+    fwrite(\STDERR, sprintf("Clover report \"%s\" is not valid XML.\n", $report));
+    exit(2);
+}
+
+$statements = (int) $xml->project->metrics['statements'];
+$covered = (int) $xml->project->metrics['coveredstatements'];
+
+// An app without code yet has nothing to cover.
+if (0 === $statements) {
+    echo "No statement to cover.\n";
+    exit(0);
+}
+
+$coverage = $covered / $statements * 100;
+if ($coverage >= $threshold) {
+    printf("Statement coverage %.2f%% (%d/%d) >= %s%%.\n", $coverage, $covered, $statements, $threshold);
+    exit(0);
+}
+
+foreach ($xml->xpath('//file') ?: [] as $file) {
+    $lines = [];
+    foreach ($file->line as $line) {
+        if ('stmt' === (string) $line['type'] && 0 === (int) $line['count']) {
+            $lines[] = (string) $line['num'];
+        }
+    }
+    if ([] !== $lines) {
+        printf("UNCOVERED %s  lines %s\n", $file['name'], implode(', ', $lines));
+    }
+}
+
+fwrite(\STDERR, sprintf("Statement coverage %.2f%% (%d/%d) < %s%%.\n", $coverage, $covered, $statements, $threshold));
+exit(1);

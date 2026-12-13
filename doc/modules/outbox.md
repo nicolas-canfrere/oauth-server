@@ -1,0 +1,114 @@
+# Outbox transactionnel
+
+Prérequis : [postgresql.md](postgresql.md) et [messenger.md](messenger.md).
+
+## Quand
+
+Dès qu'un cas d'usage **écrit en base et publie un événement** pour d'autres services. Un `dispatch()` direct vers
+RabbitMQ est un *dual write* : l'écriture en base et l'envoi au broker ne sont pas atomiques. Un crash ou une
+indisponibilité du broker entre les deux donne un état commité qu'aucun message n'annonce, ou un message qui annonce
+un état annulé, sans trace. L'outbox écrit l'événement dans une table **dans la transaction du handler** ; un worker
+la vide vers le broker.
+
+Ce qu'il garantit : **at-least-once, sans ordre**, du commit au broker. Ni l'unicité, ni l'ordre : c'est au
+consommateur de s'en protéger (voir « Contrat de l'événement »).
+
+## Code
+
+- **Port** dans le noyau partagé (`src/Shared/`), nommé d'après la capacité et non le mécanisme :
+  `IntegrationEventPublisherInterface::publish(IntegrationEventInterface $event)`. Le handler de
+  `Core/Application` ne dépend que de lui ; il ne sait rien d'AMQP ni du moment où l'événement part.
+- **Le handler publie lui-même** : la publication vers d'autres services est une
+  décision métier, elle se lit dans le handler, qui construit l'événement avec les données qu'il détient déjà. Pas de
+  middleware ni de subscriber qui la déduit d'un domain event : un domain event ne sert pas de véhicule de
+  publication, il n'existe que s'il a des consommateurs internes. Les middlewares portent le transverse technique
+  (transaction, idempotence, reconnexion), jamais une décision métier.
+- **Adaptateur** dans `src/Shared/Infrastructure/Outbox/` : `publish()` dispatche l'événement sur le bus avec
+  `new TransportNamesStamp(['outbox'])`, ce qui écrit une ligne au lieu d'envoyer au broker. La table `routing:` de
+  Messenger reste celle qui dit où l'événement va.
+- **Relais** : un handler Messenger déclaré **sur l'interface** de l'événement, qui le re-dispatche sans le stamp.
+  Messenger résout les handlers par type, interfaces comprises : un nouvel événement est relayé sans rien déclarer.
+- **Transaction** : le handler doit tourner dans une transaction sur **la même connexion** que la table d'outbox.
+  Middleware `doctrine_transaction` sur le bus de commandes avec l'ORM ; en DBAL seul, un middleware équivalent qui
+  ouvre la transaction sur la connexion DBAL. Un chemin sans transaction (contrôleur hors bus, CLI, consumer) écrit la
+  ligne en auto-commit et retombe en best-effort **sans le dire**.
+- `config/packages/messenger.php` :
+  - transport `outbox` : `doctrine://default?table_name=outbox_messages&auto_setup=false&redeliver_timeout=60`.
+    `default` est la connexion DBAL de l'app : l'atomicité exige la **même** connexion que les données métier, une
+    base dédiée réintroduirait le dual write. `redeliver_timeout` : 3600 s par défaut avant de re-présenter une ligne
+    dont le relais est mort en pleine publication ;
+  - `serializer: messenger.transport.native_php_serializer` : le relais doit **décoder** ce qu'il relit ;
+  - `failure_transport: outbox_failed` (même DSN, table `outbox_messages_failed`) et `retry_strategy.max_retries: 0`.
+    Une tentative réinsère la ligne avec un `available_at` plus tardif : la v2 d'un agrégat double sa v1 en cours de
+    retente, et un consommateur qui ne vérifie pas la version applique la v1 en dernier, durablement. Le relais parque
+    au premier échec et continue ; rejouer devient un acte humain (`messenger:failed:show`,
+    `messenger:failed:retry`). Rouvrir ce choix le jour où les consommateurs écartent le périmé ;
+  - sur le bus qui dépile : `allow_no_handlers: false`. Sinon une ligne qu'aucun handler ne reconnaît est acquittée et
+    **supprimée en silence**.
+
+## Contrat de l'événement
+
+L'interface acceptée par le port impose ce qui rend la livraison exploitable, pour qu'un événement non protégeable
+ne compile pas :
+
+- `eventId()` : identifiant stable, construit **avant** l'écriture en outbox et jamais régénéré (ni au rejeu, ni au
+  `messenger:failed:retry`). C'est l'`id` de l'enveloppe CloudEvents : le consommateur déduplique sur le couple
+  `(source, id)` (voir « Conventions RabbitMQ » dans [messenger.md](messenger.md)). La clé primaire de la ligne
+  n'est jamais exposée.
+- `aggregateVersion()` : révision monotone de l'agrégat. Le consommateur écarte un événement plus ancien que le
+  dernier vu. Ne pas confondre avec la version du contrat (`…V1`, `….v1` dans la routing key).
+
+Un consommateur qui traite les événements dans l'ordre d'arrivée sans regarder la version est en faute : le dire aux
+équipes aval, ce n'est vérifiable que de leur côté.
+
+## Migration
+
+`auto_setup=false` : les deux tables sont créées par une migration écrite à la main, au schéma du transport Doctrine
+de Messenger, avec leurs descriptions (voir [postgresql.md](postgresql.md)). `outbox_messages_failed` a les mêmes colonnes.
+
+```sql
+CREATE TABLE outbox_messages (
+    id           BIGINT GENERATED BY DEFAULT AS IDENTITY NOT NULL,
+    body         TEXT         NOT NULL,
+    headers      TEXT         NOT NULL,
+    queue_name   VARCHAR(190) NOT NULL,
+    created_at   TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+    available_at TIMESTAMP(0) WITHOUT TIME ZONE NOT NULL,
+    delivered_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL,
+    PRIMARY KEY (id)
+);
+CREATE INDEX idx_outbox_messages_claim ON outbox_messages (queue_name, available_at, delivered_at, id);
+COMMENT ON TABLE outbox_messages IS 'Contains the integration events published by the application and not yet handed to the broker, one row per event. A new row is added in the transaction of the use case that publishes the event, and deleted once the relay has delivered it. Used to deliver events at least once.';
+COMMENT ON COLUMN outbox_messages.body IS 'Serialized PHP message (Messenger native serializer), never NULL.';
+-- … une description par colonne
+```
+
+Une ligne contient un objet PHP sérialisé : **renommer ou déplacer une classe d'événement** rend illisibles les
+lignes écrites avant le déploiement (`__PHP_Incomplete_Class`). Déployer un tel renommage seul, une fois la table
+vide.
+
+## Tests
+
+- Le transport `outbox` garde son **vrai** transport Doctrine en test : c'est la table qu'on teste. Seuls les
+  transports AMQP passent sur `test://` (`zenstruck/messenger-test`, voir [messenger.md](messenger.md)), sans
+  surcharger la `retry_strategy` de l'outbox.
+- Publier et livrer sont deux moments distincts : un helper de test fait tourner le **vrai** `Worker` Messenger sur
+  le transport `outbox` jusqu'à ce qu'il soit vide.
+  Le relais passe par la même connexion : il voit les lignes du test sous le rollback de `dama/doctrine-test-bundle`.
+- Spécifier : rollback du handler ⇒ aucune ligne ; commit ⇒ l'événement arrive sur le transport AMQP après drain ;
+  échec de remise ⇒ la ligne est dans `outbox_messages_failed` et le drain continue.
+
+## Supervision
+
+La file d'échec est une **table**, pas une queue RabbitMQ : `rabbitmq.queue.messages` ne la voit pas. Un message
+parqué n'est jamais livré sans action humaine, donc l'alerte est obligatoire. Elle lit le log `critical` émis à
+l'échec définitif (`Error thrown while handling message {class}. Removing from transport after {retryCount}
+retries.`), scopé sur le worker `outbox-relay`. Le log du transport d'échec (`Rejected message …`) est en `info` :
+trop bas pour servir de signal.
+
+## Local et déploiement
+
+- Compose et déploiement : un worker `outbox-relay` (`messenger:consume outbox --quiet`), **sans**
+  `--failure-limit` : le transport d'échec existe pour que le relais continue de vider la table. Le worker part avec
+  le code : sans lui, les événements sont écrits et ne partent jamais.
+- Pas de nouveau secret : le transport utilise la connexion de `DATABASE_URL`.

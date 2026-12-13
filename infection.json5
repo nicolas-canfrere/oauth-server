@@ -1,0 +1,39 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": [
+            "src"
+        ],
+        "excludes": [
+            "Kernel.php"
+        ]
+    },
+    // Infection skips a mutant when its covering tests exceed the timeout; `make mutation` fails on any
+    // skipped mutant (a skipped mutant is left out of the MSI). Answer a skip by making the covering tests
+    // faster or, with a reason, by raising the timeout: never by excluding code.
+    "timeout": 10,
+    "logs": {
+        "text": "var/infection/infection.log",
+        "html": "var/infection/infection.html",
+        "summaryJson": "var/infection/summary.json"
+    },
+    // A timeout counts as killed: allow none, so that a slow run cannot pass.
+    "maxTimeouts": 0,
+    // An empty app (no business code yet) generates no mutant, which Infection reports as 0% MSI: the threshold
+    // only applies once there is something to mutate.
+    "ignoreMsiWithNoMutations": true,
+    "minMsi": 100,
+    "minCoveredMsi": 100,
+    "mutators": {
+        "@default": true
+        // A genuinely equivalent mutant is ignored here, for its mutator only, on the narrowest scope, with the
+        // reason in a comment (AGENTS.md, "Testing"). Never disable a mutator or exclude a file. Example:
+        //
+        // "GreaterThan": {
+        //     "ignore": [
+        //         // The quantity is validated >= 1 upstream: `> 0` and `>= 0` cannot be told apart.
+        //         "App\\Order\\Core\\Domain\\Quantity::isPositive"
+        //     ]
+        // }
+    }
+}

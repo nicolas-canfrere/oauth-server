@@ -1,0 +1,24 @@
+# Architecture rules. The boilerplate only ships the readiness probe in src/Shared: replace this
+# file by the deptrac.yaml of your architecture variant (doc/architecture/README.md) when you add
+# your first business code.
+deptrac:
+  paths:
+    - src/
+
+  exclude_files:
+    - src/Kernel.php
+
+  layers:
+    - name: Shared
+      collectors:
+        - type: classLike
+          value: ^App\\Shared\\
+
+    - name: Vendor
+      collectors:
+        - type: classLike
+          value: ^(OpenApi|Psr|Symfony)\\
+
+  ruleset:
+    Shared:
+      - Vendor

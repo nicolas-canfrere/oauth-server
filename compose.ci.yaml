@@ -1,0 +1,6 @@
+services:
+  php:
+    image: app-name-placeholder:ci
+    volumes:
+      # `make mutation MUTATION_DIFF_BASE=…` diffs against git history, which the image does not contain.
+      - ./.git:/app/.git:ro

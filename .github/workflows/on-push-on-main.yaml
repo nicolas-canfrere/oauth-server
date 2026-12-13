@@ -1,0 +1,15 @@
+name: 'On push on main'
+
+on:
+  push:
+    branches: [ main ]
+    paths-ignore:
+      - '**/README.md'
+
+jobs:
+
+  # Pull requests only mutate the lines they change: this full run catches what a diff cannot see, such as a
+  # weakened test on unchanged code.
+  run-tests:
+    name: Run tests
+    uses: ./.github/workflows/run-code-compliance-checks.yaml

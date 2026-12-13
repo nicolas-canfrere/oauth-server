@@ -1,0 +1,6 @@
+extends:
+  - recommended
+
+rules:
+  # Internal API, no license to declare.
+  info-license: off

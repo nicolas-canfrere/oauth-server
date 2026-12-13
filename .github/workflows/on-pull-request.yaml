@@ -1,0 +1,23 @@
+name: 'On pull request'
+
+on:
+  pull_request:
+
+jobs:
+
+  run-tests:
+    name: Run tests
+    uses: ./.github/workflows/run-code-compliance-checks.yaml
+
+  # An app created from the boilerplate must have run `make init`: no placeholder left.
+  placeholders:
+    name: Check the app was initialised
+    if: github.repository != 'nicolas-canfrere/symfony-boilerplate'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v5
+
+      - name: Fail on a leftover placeholder
+        run: |
+          ! git grep -n -e app-name-placeholder -e 'App name placeholder'

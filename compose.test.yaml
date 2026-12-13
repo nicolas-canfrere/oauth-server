@@ -1,0 +1,11 @@
+services:
+  php:
+    build:
+      context: .
+      target: dev
+    volumes:
+      - ./:/app
+      - ./var:/app/var:rw
+    environment:
+      XDEBUG_MODE: "${XDEBUG_MODE:-off}"
+      APP_ENV: test
