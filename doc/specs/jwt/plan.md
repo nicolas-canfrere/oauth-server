@@ -1,0 +1,945 @@
+---
+feature: jwt
+status: approved
+spec: doc/specs/jwt/spec.md
+base: a4f14b8b9e95cee38df64e2b63bdf48a55a9fa72
+---
+
+# Plan — jwt
+
+## Commands
+
+PHP et Composer ne tournent qu'en conteneur : tout passe par `make`.
+
+- Run one test file: `make test R=tests/<chemin>/<Fichier>Test.php`
+- Run the test suite: `make test`
+- Checks:
+  - `make format` — applique PHP CS Fixer ; `make check-format` le contrôle
+  - `make static-code-analysis` — PHPStan `max`
+  - `make deptrac` — règles d'architecture
+  - `make lint-container` — conteneur de production
+  - `make openapi-check` et `make openapi-lint` — `openapi.yaml` inchangé et valide
+  - `make composer-audit` — failles connues
+  - `make crap` — tests, couverture 100 % et CRAP < 9
+  - `make mutation` — refait `make crap`, puis MSI 100 % sur tout `src/`. Pendant le build, ne passe pas
+    `MUTATION_DIFF_BASE` : ce mode lit `git diff`, qui ignore les fichiers pas encore suivis par git, et conclurait
+    « nothing to mutate »
+  - `make ci MUTATION_DIFF_BASE=origin/main` — tout le gate, tel que la CI le lance sur une pull request. Ne vaut
+    qu'une fois les fichiers commités
+  - `docker build --target test -t oauth-server:ci . && DOCKER_COMPOSE_FILE=compose.ci.yaml make test-ci` — la
+    suite dans l'image de la CI, qui ne contient que ce que le `Dockerfile` y copie
+- Run locally: `make install`, puis `make console CMD="<commande Symfony>"`. La feature n'a aucune route HTTP :
+  `make up` n'est pas nécessaire.
+
+## Test strategy
+
+| Level | Location | Covers |
+|---|---|---|
+| Unitaire, domaine | `tests/Core/Domain/Jwt/` | INV-01 à INV-12, INV-14, INV-17, INV-18, INV-27, INV-40 (chargement), INV-54 ; SC-01, SC-02, SC-04, SC-09 à SC-15, SC-17 |
+| Cas d'usage, par le handler | `tests/Core/Application/Jwt/` | INV-13, INV-16, INV-19 à INV-41, INV-55, INV-56 ; SC-03, SC-05 à SC-08, SC-16, SC-19 à SC-36, SC-41, SC-42 |
+| Commande console, avec le conteneur de test | `tests/UserInterface/Cli/` | INV-15, INV-50 à INV-53, INV-55 (canal `app`) ; SC-18, SC-38, SC-39, SC-40, SC-41 |
+
+Each test of a scenario carries its id in an attribute: `#[Group('SC-07')]` sur la méthode de test
+(`PHPUnit\Framework\Attributes\Group`). Un test qui épingle un invariant sans scénario porte `#[Group('INV-40')]`.
+
+### Conventions for every task
+
+Ces règles valent pour chaque tâche. Une tâche ne les répète pas.
+
+**Tests**
+
+- Forme imposée par `CONTRIBUTING.md:23-27` : attribut `#[Test]`, nom en snake_case qui commence par `it_should_`,
+  blocs `// GIVEN`, `// WHEN` (une seule action), `// THEN`. Modèle :
+  `tests/Shared/UserInterface/Http/ReadinessControllerTest.php`.
+- Un « Scenario Outline » de la spec devient une méthode de test avec `#[DataProvider('…')]`, un jeu de données
+  nommé par ligne de la table « Examples ». Les lignes « accepté » et les lignes « refus » d'une même table vont
+  dans deux méthodes différentes, qui portent le même `#[Group]`.
+- Un refus se teste par son motif, jamais par son message. Dans le bloc `WHEN`, le test attrape l'exception avec
+  `App\Tests\Support\Jwt\RefusalCaptureTrait` (créé par T02) ; le bloc `THEN` compare le motif.
+- Squelette d'abord (`CONTRIBUTING.md:10-12` : un test n'échoue pas pour une classe absente). Avant d'écrire les
+  tests d'une classe ou d'une méthode nouvelle, crée-la avec la signature donnée et un corps
+  `throw new \LogicException('Not implemented.');`. Le test échoue alors sur cette exception ou sur son assertion.
+- Clés : uniquement les JWK de `doc/specs/jwt/vectors/rfc-vectors.json`, lues par
+  `App\Tests\Support\Jwt\RfcVectors`, et des variantes fabriquées à partir d'elles. Aucun test ne génère de clé.
+- Jetons fabriqués : `App\Tests\Support\Jwt\TokenForge`, qui utilise `hash_hmac`, `openssl_sign`, `base64_encode`
+  et `strtr`. Il n'appelle jamais `src/`.
+- Aucun mock d'une classe de `src/`, aucun `expects()`. L'horloge est `Symfony\Component\Clock\MockClock`.
+- Aucune bibliothèque JWT, JWS, JWK ou JOSE, dans `src/` comme dans `tests/`.
+
+**Code**
+
+- Namespaces : `App\Core\Domain\Jwt`, `App\Core\Application\Jwt`, `App\UserInterface\Cli`. `tests/` est le miroir
+  de `src/`, namespace `App\Tests\`.
+- Chaque fichier commence par `declare(strict_types=1);`. Les classes sont `final`.
+- Le message d'une `RefusalException` ou d'une `JwtRefusedException` est une phrase fixe en anglais. Il
+  n'interpole aucune valeur lue dans la JWK, le jeton ou les claims (INV-15, Q-04 de la spec).
+- Une branche qu'aucun test ne peut atteindre ne s'écrit pas : le gate exige 100 % de couverture et 100 % de MSI.
+  N'ajoute ni `@phpstan-ignore`, ni `@codeCoverageIgnore`, ni exclusion dans `infection.json5`. Si un mutant te
+  semble réellement équivalent, réponds `BLOCKED` avec le mutant.
+- Une tâche est finie quand `make format`, `make static-code-analysis`, `make deptrac` et `make mutation` passent.
+
+## Files
+
+### Files to touch
+
+| Action | File | Role | Justified by | Task |
+|---|---|---|---|---|
+| modify | `composer.json` | Ajoute `ext-openssl`, `ext-sodium`, `psr/clock`, `psr/log`, `symfony/clock` | Spec §4.2, DEC-12, DEC-13 | T01 |
+| modify | `composer.lock` | Régénéré par Composer | Spec §4.2 | T01 |
+| modify | `symfony.lock` | Seulement si Flex le réécrit | Spec §4.2 | T01 |
+| modify | `config/reference.php` | Seulement si Symfony le régénère avec `symfony/clock`. Jamais à la main | Spec §4.2 | T01 |
+| modify | `Dockerfile` | Copie les vecteurs dans l'image `test` de la CI | SC-01, SC-02 | T02 |
+| create | `src/Core/Domain/Jwt/Base64Url.php` | Base64url strict | DEC-12, INV-23 | T01 |
+| create | `src/Core/Domain/Jwt/RefusalReason.php` | Liste fermée des motifs | CON-04, DEC-14 | T02 |
+| create | `src/Core/Domain/Jwt/RefusalException.php` | Refus du domaine | CON-04, DEC-14 | T02 |
+| create | `src/Core/Domain/Jwt/Algorithm.php` | Les trois algorithmes et leur `kty` | INV-01 à INV-03, DEC-01 | T02 |
+| create | `src/Core/Domain/Jwt/Json.php` | « Est un objet JSON en UTF-8 » | INV-04, INV-24, INV-32, DEC-03 | T02 |
+| create | `src/Core/Domain/Jwt/Jwk.php` | Lecture typée des membres d'une JWK | INV-04, INV-12, CON-05 | T02 |
+| create | `src/Core/Domain/Jwt/Key.php` | Clé : chargement, signature, vérification, forme publique | INV-01 à INV-14, INV-17, INV-18, INV-27, INV-28, INV-41, CON-05, CON-07 | T02, T03, T12 à T16 |
+| create | `src/Core/Domain/Jwt/Der.php` | Signature ECDSA DER ↔ R‖S, `SubjectPublicKeyInfo` RSA | INV-18, INV-54, DEC-19 | T11, T13 |
+| create | `src/Core/Domain/Jwt/Jws.php` | Produit et vérifie un JWS compact | INV-16, INV-22 à INV-30 | T04, T05, T06 |
+| create | `src/Core/Domain/Jwt/DecodedJws.php` | Résultat d'une vérification de JWS | INV-27 | T05 |
+| create | `src/Core/Domain/Jwt/Jwt.php` | Produit et vérifie un JWT | INV-16, INV-19 à INV-21, INV-31 à INV-40 | T04 à T09 |
+| create | `src/Core/Domain/Jwt/DecodedJwt.php` | Résultat d'une vérification de JWT | CON-03 | T05 |
+| create | `src/Core/Domain/Jwt/Expectations.php` | Attentes de l'appelant | INV-39 | T05 |
+| create | `src/Core/Application/Jwt/JwtRefusedException.php` | Refus de `Core/Application` | CON-03 | T04 |
+| create | `src/Core/Application/Jwt/SignJwtCommand.php` | Entrée du cas d'usage « signer » | CON-03 | T04 |
+| create | `src/Core/Application/Jwt/SignJwtHandler.php` | Cas d'usage « signer » | CON-03 | T04 |
+| create | `src/Core/Application/Jwt/VerifyJwtQuery.php` | Entrée du cas d'usage « vérifier » | CON-03 | T05 |
+| create | `src/Core/Application/Jwt/VerifiedJwt.php` | Sortie du cas d'usage « vérifier » | CON-03 | T05 |
+| create | `src/Core/Application/Jwt/VerifyJwtHandler.php` | Cas d'usage « vérifier », horloge et log | CON-03, INV-55, INV-56, DEC-13, DEC-22 | T05, T10 |
+| create | `src/UserInterface/Cli/SignJwtConsoleCommand.php` | `app:jwt:sign` | CON-01, INV-50, INV-52, INV-53, DEC-20 | T17 |
+| create | `src/UserInterface/Cli/VerifyJwtConsoleCommand.php` | `app:jwt:verify` | CON-02, INV-51 à INV-53, DEC-20 | T18 |
+| create | `tests/Support/Jwt/RfcVectors.php` | Lit les vecteurs et fabrique des variantes de JWK | Spec §4.1 « Clés des tests » | T02, T13 |
+| create | `tests/Support/Jwt/TokenForge.php` | Fabrique des jetons sans passer par `src/` | Spec §4.1 « Jetons d'attaque » | T03, T13, T14, T15 |
+| create | `tests/Support/Jwt/RefusalCaptureTrait.php` | Attrape un refus pour en lire le motif | CON-04 | T02, T04 |
+| create | `tests/Core/Domain/Jwt/Base64UrlTest.php` | | DEC-12 | T01 |
+| create | `tests/Core/Domain/Jwt/KeyTest.php` | | SC-02, SC-09 à SC-15, SC-17 | T02, T03, T12 à T16 |
+| create | `tests/Core/Domain/Jwt/DerTest.php` | | SC-04, DEC-19 | T11, T13 |
+| create | `tests/Core/Domain/Jwt/JwsTest.php` | | SC-01 | T05, T14, T15 |
+| create | `tests/Core/Application/Jwt/SignJwtHandlerTest.php` | | SC-03, SC-05, SC-16, SC-19, SC-20, SC-42 | T04, T12, T13, T14, T15 |
+| create | `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` | | SC-06 à SC-08, SC-16, SC-21 à SC-36, SC-41 | T05 à T10, T12 à T15 |
+| create | `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php` | | SC-18, SC-39, SC-40 | T17 |
+| create | `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php` | | SC-18, SC-38 à SC-41 | T18 |
+
+Le dépôt n'a aucun modèle pour `tests/Support/` : les seuls dossiers d'aide prévus par `CONTRIBUTING.md` sont les
+doubles de ports (`tests/TestDoubles/`), et ces trois fichiers n'en sont pas. Ils ne testent aucune classe de
+`src/` : la règle du miroir ne s'applique pas à eux, et à eux seuls.
+
+### Files not to touch
+
+- `doc/specs/jwt/spec.md`, `doc/specs/jwt/brief.md`, `doc/specs/jwt/plan.md` — la spec fait foi, le plan n'est
+  modifié que par le build.
+- `doc/specs/jwt/vectors/rfc-vectors.json` — preuve externe, tirée du texte des RFC. Les tests le lisent.
+- `infection.json5`, `phpstan.dist.neon`, `phpunit.dist.xml`, `deptrac.yaml`, `.php-cs-fixer.dist.php`, `Makefile`,
+  `bin/crap-check`, `bin/coverage-check` — les gates ne s'abaissent pas (`AGENTS.md:30`).
+- `config/services.php`, `config/packages/` — l'autowiring enregistre déjà toute classe de `src/`, et le service
+  `clock` arrive avec `symfony/clock`.
+- `openapi.yaml` — généré, et la feature n'a aucune route.
+- `src/Kernel.php`, `src/Shared/`, `tests/Shared/`, `tests/bootstrap.php` — code existant, hors de la feature.
+- `compose.yaml`, `compose.test.yaml`, `compose.ci.yaml`, `.github/` — aucune ligne à changer ; dans le
+  `Dockerfile`, seule la ligne de T02 s'ajoute, sans toucher au tag FrankenPHP.
+- `AGENTS.md`, `CONTRIBUTING.md`, `README.md`, `doc/` hors de `doc/specs/jwt/` — règles et documentation du dépôt.
+
+## Definition of Done
+
+- [ ] The test suite passes: `make test`.
+- [ ] Each check of "Commands" passes: `make ci MUTATION_DIFF_BASE=origin/main`, une fois les fichiers commités.
+- [ ] La suite passe dans l'image de la CI :
+      `docker build --target test -t oauth-server:ci . && DOCKER_COMPOSE_FILE=compose.ci.yaml make test-ci`.
+- [ ] Each SC-nn of the spec has a test that carries its id: pour SC-01 à SC-36 et SC-38 à SC-42,
+      `grep -rl "Group('SC-nn')" tests/` rend au moins un fichier.
+- [ ] Each INV-nn of the spec is checked by at least one test: chaque ligne `INV-nn` de la matrice
+      `doc/specs/jwt/plan-traceability.md` cite un test, et `grep -rn "<nom du test>" tests/` le trouve. Cette
+      matrice n'est écrite par aucune tâche : `spec-flow` la produit à partir de ce plan, avant son approbation.
+- [ ] No file outside "Files to touch" changed: `git diff --name-only <base> -- . ':!doc/specs/jwt'`.
+- [ ] No dependency outside section 4.2 of the spec was added: le diff du `require` de `composer.json` ne contient
+      que `ext-openssl`, `ext-sodium`, `psr/clock`, `psr/log` et `symfony/clock`.
+- [ ] The app starts with the command "Run locally", and the nominal scenario SC-38 works by hand :
+      1. `python3 -c "import json;print(json.dumps(json.load(open('doc/specs/jwt/vectors/rfc-vectors.json'))['rfc7515-a1']['jwk']))" > var/a1.json`
+      2. `make console CMD="app:jwt:sign --key=var/a1.json --alg=HS256 --typ=JWT '{\"iss\":\"joe\"}'"` écrit un JWT
+         en trois parties, dont la première est `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9`.
+      3. `make console CMD="app:jwt:verify --key=var/a1.json --alg=HS256 --typ=JWT --iss=joe --no-aud --no-exp <ce JWT>"`
+         écrit `{"alg":"HS256","typ":"JWT"}` puis `{"iss":"joe"}`.
+      4. `make console CMD="app:jwt:verify --key=var/a1.json --alg=HS256 --typ=JWT --no-iss --no-aud --no-exp eyJhbGciOiJub25lIn0.e30."`
+         échoue, et sa sortie d'erreur commence par `algorithm_mismatch:`.
+- [ ] Commits en Conventional Commits, en anglais (`CONTRIBUTING.md:106`) : `git log --format=%s <base>..HEAD`.
+- [ ] Forme des tests (`CONTRIBUTING.md:23-27`) : `grep -rnE "function test|@test" tests/` ne rend rien, et
+      `grep -rhE "public function [a-z_0-9]+\(\)?.*: void" tests/Core tests/UserInterface | grep -v it_should_`
+      ne rend rien.
+- [ ] Nommage (`AGENTS.md:44-45`, DEC-20) : `ls src/Core/Application/Jwt src/UserInterface/Cli` montre
+      `SignJwtCommand`, `SignJwtHandler`, `VerifyJwtQuery`, `VerifyJwtHandler`, `SignJwtConsoleCommand`,
+      `VerifyJwtConsoleCommand`.
+- [ ] Documents de la feature dans `doc/specs/jwt/`, en français (`AGENTS.md:7`) : `ls doc/specs/jwt`, et
+      `ls docs 2>/dev/null` ne rend rien.
+- [ ] `tests/` est le miroir de `src/` (`CONTRIBUTING.md:21`) : chaque fichier `*Test.php` créé a le chemin de la
+      classe qu'il teste, `tests/` à la place de `src/`. Seule exception : `tests/Support/Jwt/`.
+- [ ] Aucune bibliothèque interdite : `grep -iE "jwt|jose|jwk|oauth|openid" composer.json` ne rend rien.
+- [ ] Relecture avant fusion (spec §8.3, DEC-24) : `grep -n "hash_equals\|hash_hmac" src/Core/Domain/Jwt/Key.php`
+      montre que le HMAC reçu se compare au HMAC calculé avec `hash_equals`, jamais avec `===`.
+
+## Tasks
+
+Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes it.
+
+### T01 — Dépendances et base64url strict
+- Status: todo
+- Implements: DEC-12, INV-23 (le décodage strict sur lequel il repose), spec §4.2
+- Files: modify `composer.json`, `composer.lock`, `symfony.lock` et `config/reference.php` (ces deux derniers
+  seulement si Composer ou Symfony les réécrivent) ; create `src/Core/Domain/Jwt/Base64Url.php`,
+  `tests/Core/Domain/Jwt/Base64UrlTest.php`
+- Read first: `composer.json:6-18` — le `require` actuel, trié ; `Makefile:39-40` — `make composer-update` ;
+  `tests/Shared/UserInterface/Http/ReadinessControllerTest.php` — forme d'un test
+- Test first: `tests/Core/Domain/Jwt/Base64UrlTest.php`
+  - `Base64Url::encode` : `''` → `''` ; `'A'` → `'QQ'` ; `"\xfb\xff"` → `'-_8'` ; `"\x00\x00\x00"` → `'AAAA'`.
+  - `Base64Url::decode` rend les octets : `'QQ'` → `'A'` ; `''` → `''` ; `'-_8'` → `"\xfb\xff"`.
+  - `Base64Url::decode` rend `null` : `"QQ\n"`, `'QQ '`, `'QQ=='`, `'Q+'`, `'Q/8'`, `'Q'`, `'QR'` (autre écriture
+    de l'octet `A`).
+- Steps:
+  1. Dans `composer.json`, ajoute au `require`, à leur place dans l'ordre alphabétique : `"ext-openssl": "*"`,
+     `"ext-sodium": "*"`, `"psr/clock": "^1.0"`, `"psr/log": "^3.0"`, `"symfony/clock": "7.4.*"`. Lance
+     `make composer-update R="psr/clock psr/log symfony/clock"`. Expected : `composer.lock` est régénéré et
+     `vendor/symfony/clock` existe. Le dépôt a `bump-after-update` (`composer.json:26`) : si Composer réécrit
+     `^1.0` ou `^3.0` avec la version installée (`^3.0.2`), garde ce qu'il a écrit. N'ajoute aucune autre
+     dépendance.
+  2. Crée `Base64Url` en squelette, écris les tests. Run `make test R=tests/Core/Domain/Jwt/Base64UrlTest.php`.
+     Expected : fail sur `LogicException`.
+  3. Écris `final class Base64Url` avec `public static function encode(string $bytes): string` et
+     `public static function decode(string $text): ?string`. Les deux passent par `sodium_bin2base64` et
+     `sodium_base642bin` avec `SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING` (DEC-12). `decode` rend `null` quand
+     `sodium_base642bin` lève `SodiumException`.
+  4. Run `make test R=tests/Core/Domain/Jwt/Base64UrlTest.php`. Expected : pass.
+  5. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make mutation`. Expected : pass.
+- Done when: les tests passent, `composer.json` a les cinq lignes, et `make mutation` rend 100 % de MSI.
+
+### T02 — Motifs, algorithmes, et chargement d'une clé `oct`
+- Status: todo
+- Implements: INV-01, INV-02, INV-03, INV-04, INV-06, INV-11, INV-12, INV-13 (ce que la clé permet), INV-40
+  (ordre du chargement), CON-04 (« Charger une clé »), CON-05, DEC-03, DEC-08, DEC-14, SC-09, SC-10, SC-11,
+  SC-14, SC-15
+- Files: create `src/Core/Domain/Jwt/RefusalReason.php`, `RefusalException.php`, `Algorithm.php`, `Json.php`,
+  `Jwk.php`, `Key.php` ; create `tests/Support/Jwt/RfcVectors.php`, `tests/Support/Jwt/RefusalCaptureTrait.php`,
+  `tests/Core/Domain/Jwt/KeyTest.php` ; modify `Dockerfile` (une ligne)
+- Read first: spec CON-04 « Charger une clé » et CON-05 — l'ordre des contrôles et les membres ; spec §4.1
+  « Objet JSON » ; `src/Core/Domain/Jwt/Base64Url.php` ; `doc/specs/jwt/vectors/rfc-vectors.json` ;
+  `Dockerfile` stage `test` (`COPY tests tests`)
+- Test first: `tests/Core/Domain/Jwt/KeyTest.php`, sur `Key::fromJwk`
+  - SC-09, `#[Group('SC-09')]` : les neuf lignes de la table. « La clé est liée à HS256 » :
+    `Algorithm::HS256 === $key->algorithm()`. Ajoute deux lignes qui épinglent `oct` ↔ `HS256` (INV-02) : la JWK
+    `rfc7515-a1` chargée avec `RS256`, puis avec `ES256` → `key_algorithm_mismatch`.
+  - SC-10, `#[Group('SC-10')]` : les lignes dont l'algorithme est `HS256` (`[]`, `"abc"`, sans `kty`, `kty` qui
+    vaut 1, sans `k`, `k` qui vaut 42, `k` suivi de `=`, `alg` qui vaut 5). Ajoute : `kid` qui vaut 7 →
+    `malformed_key` (INV-04) ; le texte `pas du JSON` → `malformed_key`.
+  - SC-11, `#[Group('SC-11')]` : les deux lignes `oct`. Une `k` de 31 octets est
+    `{"kty":"oct","k":"<base64url de 31 octets 0x01>"}`.
+  - SC-14, `#[Group('SC-14')]` : les dix lignes.
+  - SC-15, `#[Group('SC-15')]` : le scénario « La dernière valeur d'un doublon compte », avec le texte JSON écrit
+    à la main.
+  - INV-13, `#[Group('INV-13')]` : sans `key_ops`, `canSign()` et `canVerify()` rendent `true` ; avec
+    `["verify"]`, `canSign()` rend `false` et `canVerify()` `true` ; avec `["sign"]`, l'inverse.
+  - INV-40, `#[Group('INV-40')]`, une ligne par frontière de l'ordre du CON-04 :
+    - `kty` `"OKP"` et `alg` qui vaut 5 → `unsupported_key` (2 avant 3) ;
+    - `use` `"enc"`, sans `alg` ni algorithme de l'appelant → `unsupported_key` (4 avant 5) ;
+    - `alg` `"none"` dans la JWK et `RS256` donné par l'appelant → `unsupported_algorithm` (6 avant 7) ;
+    - `alg` `"HS256"` dans la JWK et `HS512` donné par l'appelant → `unsupported_algorithm` (6 avant 7) ;
+    - `k` de 31 octets, chargée avec `RS256` → `key_algorithm_mismatch` (7 avant 8).
+- Steps:
+  1. Crée les fichiers d'aide des tests :
+     - `RfcVectors` (`final class`, méthodes statiques). Il lit `doc/specs/jwt/vectors/rfc-vectors.json` par un
+       chemin relatif à `__DIR__`. `jwk(string $vector): array` rend les membres ;
+       `jwkJson(string $vector, array $set = [], array $remove = []): string` rend le texte JSON de la JWK après
+       avoir retiré les membres de `$remove` puis posé ceux de `$set` ; `token(string $vector): string` ;
+       `b64(string $bytes): string` encode en base64url avec `base64_encode`, `strtr` et `rtrim`.
+     - `RefusalCaptureTrait` : `private static function captureRefusal(callable $action): RefusalException`, qui
+       appelle `$action`, rend la `RefusalException` levée, et échoue avec `self::fail()` si rien n'est levé.
+  2. Dans le `Dockerfile`, stage `test`, ajoute sous `COPY tests tests` la ligne
+     `COPY doc/specs/jwt/vectors doc/specs/jwt/vectors`. L'image de la CI ne contient pas `doc/` : sans cette
+     ligne, les tests qui lisent les vecteurs y échouent.
+  3. Crée les squelettes, écris les tests. Run `make test R=tests/Core/Domain/Jwt/KeyTest.php`. Expected : fail
+     sur `LogicException`.
+  4. Écris :
+     - `enum RefusalReason: string`, un cas par motif du CON-04 sauf `invalid_usage`, nom en PascalCase, valeur
+       égale au motif : `MalformedKey = 'malformed_key'`, `UnsupportedKey`, `AlgorithmRequired`,
+       `UnsupportedAlgorithm`, `KeyAlgorithmMismatch`, `WeakKey`, `InvalidKey`, `KeyCannotSign`,
+       `KeyCannotVerify`, `NoPublicForm`, `InvalidType`, `InvalidClaims`, `InvalidExpectations`,
+       `MalformedToken`, `UnsupportedCriticalParameter`, `AlgorithmMismatch`, `InvalidSignature`,
+       `UnexpectedType`, `MalformedClaims`, `IssuerMismatch`, `AudienceMismatch`, `MissingExpiration`,
+       `Expired`, `NotYetValid`.
+     - `final class RefusalException extends \DomainException`, constructeur
+       `(public readonly RefusalReason $reason, string $message)`.
+     - `enum Algorithm: string` : `HS256`, `RS256`, `ES256`, valeurs identiques aux noms ;
+       `public function keyType(): string` rend `'oct'`, `'RSA'`, `'EC'`.
+     - `final class Json` : `public static function members(string $json): ?array` rend les membres décodés en
+       mode tableau, ou `null` si le texte n'est pas un objet JSON en UTF-8. Le contrôle « est un objet » se fait
+       sur le décodage sans mode tableau (`instanceof \stdClass`) : `[]`, `"abc"` et `42` rendent `null`, `{}`
+       rend `[]`.
+     - `final readonly class Jwk` : lecture des membres d'une JWK. `public static function fromJson(string $json): self`
+       (refus `malformed_key` si `Json::members` rend `null`) ; `has(string $name): bool` ;
+       `value(string $name): mixed` ; `string(string $name): string` (refus `malformed_key` si le membre manque
+       ou n'est pas une chaîne) ; `optionalString(string $name): ?string` (`null` si absent, refus
+       `malformed_key` si présent et pas une chaîne) ; `bytes(string $name): string` (le membre obligatoire
+       décodé avec `Base64Url::decode`, refus `malformed_key` s'il manque, n'est pas une chaîne ou n'est pas du
+       base64url strict).
+     - `final class Key` : `public static function fromJwk(string $jwk, ?string $algorithm): self`,
+       `public function algorithm(): Algorithm`, `public function canSign(): bool`,
+       `public function canVerify(): bool`. Le chargement applique les contrôles du CON-04 dans l'ordre 1 à 8,
+       pour une JWK `oct`. `canSign()` : la clé est privée, et `key_ops` est absent ou contient `sign`.
+       `canVerify()` : `key_ops` est absent ou contient `verify`. La clé garde `kid` pour T16.
+     - `RSA` et `EC` ne sont pas encore des `kty` connus : T12 et T13 les ajoutent. D'ici là, ils sont refusés
+       avec `unsupported_key`, comme tout autre `kty`, sans branche à part.
+  5. Run `make test R=tests/Core/Domain/Jwt/KeyTest.php`. Expected : pass.
+  6. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: les tests passent, aucune méthode n'a un CRAP ≥ 9, et `make mutation` rend 100 % de MSI.
+
+### T03 — Signer et vérifier en `HS256`
+- Status: todo
+- Implements: INV-13, INV-17 (`HS256`), INV-27 (`HS256`), INV-12, RFC7518-3.2-2 (spec §4.1, DEC-24), SC-02, SC-15
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php` ; create
+  `tests/Support/Jwt/TokenForge.php`
+- Read first: `src/Core/Domain/Jwt/Key.php` ; spec DEC-24 — pourquoi `hash_equals`
+- Test first: `tests/Core/Domain/Jwt/KeyTest.php`
+  - SC-02, `#[Group('SC-02')]`, vecteurs `rfc7515-a1` (chargé avec `HS256`) et `rfc7520-44` : la clé signe les
+    deux premières parties du JWS, point compris ; `RfcVectors::b64()` du résultat est la troisième partie.
+  - SC-15, `#[Group('SC-15')]`, scénario « Un membre inconnu est ignoré » : la clé chargée reproduit la signature
+    du vecteur `rfc7515-a1`.
+  - INV-27, `#[Group('INV-27')]` : `verify()` rend `true` pour l'entrée de signature et la signature du vecteur
+    `rfc7515-a1` ; `false` si un octet de l'entrée change ; `false` pour la signature réduite à ses 31 premiers
+    octets ; `false` pour la signature vide.
+  - INV-13, `#[Group('INV-13')]` : avec `key_ops` `["verify"]`, `sign()` est refusé avec `key_cannot_sign` ; avec
+    `["sign"]`, `verify()` est refusé avec `key_cannot_verify`.
+- Steps:
+  1. Crée `TokenForge` (`final class`, méthodes statiques, aucun appel à `src/`) :
+     `hs256(string $vector, string $headerJson, string $payload): string` rend le jeton
+     `b64(en-tête).b64(contenu).b64(HMAC SHA-256)`, calculé avec `hash_hmac` et la `k` décodée du vecteur ;
+     `fromParts(string $headerPart, string $payloadPart, string $signaturePart): string` colle trois parties
+     déjà encodées. Il sert à partir de T05.
+  2. Ajoute les squelettes de `sign` et `verify`, écris les tests. Run
+     `make test R=tests/Core/Domain/Jwt/KeyTest.php`. Expected : fail sur `LogicException`.
+  3. Dans `Key` : `public function sign(string $signingInput): string` rend les octets bruts de la signature,
+     `public function verify(string $signingInput, string $signature): bool`. `sign` refuse avec
+     `key_cannot_sign` si `canSign()` est faux ; `verify` refuse avec `key_cannot_verify` si `canVerify()` est
+     faux. `HS256` : `hash_hmac('sha256', …, binaire)`. `verify` compare avec `hash_equals`, jamais avec `===`.
+  4. Run `make test R=tests/Core/Domain/Jwt/KeyTest.php`. Expected : pass.
+  5. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: les deux signatures publiées `HS256` sont reproduites octet pour octet, et `make mutation` passe.
+
+### T04 — Cas d'usage « signer un JWT »
+- Status: todo
+- Implements: INV-13, INV-16, INV-19, INV-20, INV-21, CON-03 (`SignJwtCommand`, `SignJwtHandler`,
+  `JwtRefusedException`), CON-04 (« Signer un JWT »), CON-06, DEC-17, DEC-21, DEC-26, SC-05, SC-16, SC-19, SC-20
+- Files: create `src/Core/Domain/Jwt/Jws.php`, `src/Core/Domain/Jwt/Jwt.php`,
+  `src/Core/Application/Jwt/JwtRefusedException.php`, `SignJwtCommand.php`, `SignJwtHandler.php`,
+  `tests/Core/Application/Jwt/SignJwtHandlerTest.php` ; modify `tests/Support/Jwt/RefusalCaptureTrait.php`
+- Read first: spec CON-03, CON-06, INV-16, INV-19 à INV-21 ; `src/Core/Domain/Jwt/Key.php`, `Json.php`,
+  `Base64Url.php` ; `CONTRIBUTING.md:46-47` — un cas d'usage se teste par son handler
+- Test first: `tests/Core/Application/Jwt/SignJwtHandlerTest.php`. Le handler se construit par
+  `new SignJwtHandler()`. `K-HS` est `RfcVectors::jwkJson('rfc7515-a1')` avec l'algorithme `'HS256'`.
+  - SC-05, `#[Group('SC-05')]` : les deux scénarios. Le JWT attendu du premier est donné dans la spec.
+  - SC-19, `#[Group('SC-19')]` : les six types refusés, et le type accepté. Ajoute le type `"JWT\n"` →
+    `invalid_type`.
+  - SC-20, `#[Group('SC-20')]` : les quatorze claims refusés et les quatre acceptés. `{"iss":"é"}` en ISO-8859-1
+    est `"{\"iss\":\"\xe9\"}"`. Ajoute `{"aud":{"0":"b"}}` → `invalid_claims` : un objet JSON n'est pas un tableau
+    (CON-06), même quand le mode tableau de `json_decode` le rend comme une liste.
+  - SC-16, `#[Group('SC-16')]`, troisième ligne : `K-HS` dont `key_ops` vaut `["verify"]` → `key_cannot_sign`.
+  - CON-04, ordre de la signature, `#[Group('INV-40')]` : `K-HS` avec `key_ops` `["verify"]`, type `""` et claims
+    `[]` → `key_cannot_sign` ; `K-HS`, type `""` et claims `[]` → `invalid_type`.
+  - CON-03, `#[Group('SC-09')]` : la JWK `rfc7515-a1` avec `algorithm` à `null` → `JwtRefusedException` dont
+    `reason` vaut `'algorithm_required'` (un refus du chargement est traduit avec le même motif).
+- Steps:
+  1. Dans `RefusalCaptureTrait`, ajoute
+     `private static function captureJwtRefusal(callable $action): JwtRefusedException`, sur le même modèle que
+     `captureRefusal`.
+  2. Crée les squelettes, écris les tests. Run `make test R=tests/Core/Application/Jwt/SignJwtHandlerTest.php`.
+     Expected : fail sur `LogicException`.
+  3. Écris :
+     - `Jws` (`final class`) : `public static function sign(string $headerJson, string $payload, Key $key): string`
+       rend `base64url(en-tête) "." base64url(contenu) "." base64url(signature)`, la signature étant
+       `$key->sign()` de l'entrée de signature.
+     - `Jwt` (`final class`) : `public static function sign(string $type, string $claimsJson, Key $key): string`.
+       Dans l'ordre : `key_cannot_sign` si `$key->canSign()` est faux ; `invalid_type` (INV-19, ancres `\A` et
+       `\z`) ; `invalid_claims` (INV-20, INV-21) ; puis `Jws::sign` avec l'en-tête exact
+       `{"alg":"<algorithme>","typ":"<type>"}` (INV-16) et le texte des claims tel que reçu. Le type des claims
+       enregistrés du CON-06 se contrôle sur le décodage sans mode tableau, où un tableau JSON est une liste PHP
+       et un objet JSON un `\stdClass`. Un nombre est fini quand il est un `int`, ou un `float` pour lequel
+       `is_finite` est vrai.
+     - `final class JwtRefusedException extends \RuntimeException`, constructeur
+       `(public readonly string $reason, string $message)`.
+     - `final readonly class SignJwtCommand`, constructeur
+       `(public string $jwk, public ?string $algorithm, public string $type, public string $claims)`.
+     - `final readonly class SignJwtHandler` : `public function __invoke(SignJwtCommand $command): string`. Il
+       charge la clé avec `Key::fromJwk`, appelle `Jwt::sign`, et traduit toute `RefusalException` en
+       `JwtRefusedException` avec `$refusal->reason->value` et le même message.
+  4. Run `make test R=tests/Core/Application/Jwt/SignJwtHandlerTest.php`. Expected : pass.
+  5. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: le JWT de SC-05 est produit octet pour octet, et `make deptrac` et `make mutation` passent.
+
+### T05 — Cas d'usage « vérifier un JWT » : attentes, forme compacte, signature
+- Status: todo
+- Implements: INV-13, INV-22, INV-23, INV-24 (l'en-tête est un objet JSON), INV-27, INV-32 (le contenu est un
+  objet JSON), INV-39, INV-40, CON-03 (`VerifyJwtQuery`, JWT vérifié), CON-04 (« Vérifier un JWT », étapes 1, 2,
+  3, 7, et l'objet JSON des étapes 4 et 9), DEC-13, SC-01, SC-16, SC-21, SC-22, SC-25, SC-29, SC-35, SC-36
+- Files: create `src/Core/Domain/Jwt/DecodedJws.php`, `DecodedJwt.php`, `Expectations.php`,
+  `src/Core/Application/Jwt/VerifyJwtQuery.php`, `VerifiedJwt.php`, `VerifyJwtHandler.php`,
+  `tests/Core/Domain/Jwt/JwsTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` ; modify
+  `src/Core/Domain/Jwt/Jws.php`, `src/Core/Domain/Jwt/Jwt.php`
+- Read first: spec CON-03, CON-04 « Vérifier un JWT », §6 et §7 « Conventions des scénarios » ;
+  `src/Core/Domain/Jwt/Jws.php`, `Jwt.php`, `Key.php`, `Json.php` ; `src/Core/Application/Jwt/SignJwtHandler.php`
+  — la traduction d'un refus ; `tests/Support/Jwt/TokenForge.php`
+- Test first:
+  - `tests/Core/Domain/Jwt/JwsTest.php` — SC-01, `#[Group('SC-01')]`, vecteurs `rfc7515-a1` (chargé avec
+    `HS256`) et `rfc7520-44` : `Jws::verify` rend un `DecodedJws` dont `payload` est le décodage de la deuxième
+    partie du JWS.
+  - `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Le handler se construit, dans une méthode privée du
+    test, par `new VerifyJwtHandler(new MockClock(new \DateTimeImmutable('@' . $now)))`. Sauf mention contraire,
+    la requête a `type: 'JWT'`, `issuer: null`, `audience: null`, `expirationRequired: false`, et la tolérance
+    par défaut. `K-HS` est `RfcVectors::jwkJson('rfc7515-a1')` avec l'algorithme `'HS256'`.
+    - CON-03, `#[Group('SC-01')]` : le JWS du vecteur `rfc7515-a1` avec `K-HS` rend un `VerifiedJwt` dont
+      `headerJson` et `claimsJson` sont les décodages des deux premières parties, `header['alg']` vaut
+      `'HS256'` et `claims['iss']` vaut `'joe'`.
+    - SC-21, `#[Group('SC-21')]` : les huit lignes.
+    - SC-22, `#[Group('SC-22')]` : les lignes `[]`, `"HS256"`, `{"alg":"HS256","typ":"JWT"` (accolade
+      manquante), le même texte complet suivi de `x`, l'en-tête dont `x` contient l'octet `0xff`, et la chaîne
+      vide. Les jetons viennent de `TokenForge::hs256`.
+    - SC-25, `#[Group('SC-25')]` : les quatre lignes dont la clé est `K-HS` ou celle de `rfc7520-44`.
+    - SC-29, `#[Group('SC-29')]` : les lignes « la chaîne vide », `[]`, `It's a dangerous business` et
+      `{"iss":"<octet 0xff>"}` → `malformed_claims`.
+    - SC-16, `#[Group('SC-16')]`, quatrième ligne → `key_cannot_verify`.
+    - SC-35, `#[Group('SC-35')]` : les cinq lignes → `invalid_expectations`. Ajoute les bornes admises : avec la
+      tolérance 0, puis 300, le JWS du vecteur `rfc7515-a1` est accepté.
+    - SC-36, `#[Group('SC-36')]`, second « Scenario Outline » (« La clé et les attentes passent avant le
+      jeton ») : les trois lignes.
+- Steps:
+  1. Crée les squelettes, écris les tests. Run `make test R=tests/Core/Domain/Jwt/JwsTest.php` et
+     `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : fail sur `LogicException`.
+  2. Écris :
+     - `final readonly class DecodedJws`, constructeur
+       `(public string $headerJson, public string $payload, public array $header)`, `$header` étant l'en-tête
+       décodé en mode tableau.
+     - `Jws::verify(string $token, Key $key): DecodedJws` (statique). Étape 3 du CON-04 : exactement trois
+       parties, chacune en base64url strict, sinon `malformed_token`. Étape 4, première moitié : l'en-tête est
+       un objet JSON en UTF-8 (`Json::members`), sinon `malformed_token`. Étape 7 : `$key->verify()` de l'entrée
+       de signature telle que reçue (les deux premières parties et leur point) ; `false` donne
+       `invalid_signature`. Les contrôles d'`alg`, de `kid` et de `crit` (étapes 4 à 6) sont l'objet de T06 :
+       ne les écris pas ici.
+     - `final readonly class Expectations`, constructeur
+       `(public string $type, public ?string $issuer, public ?string $audience, public bool $expirationRequired, public int $leeway)`.
+       Il refuse avec `invalid_expectations` un type vide, un émetteur ou une audience qui est la chaîne vide,
+       une tolérance hors de 0 à 300 (INV-39). `null` est la dispense.
+     - `final readonly class DecodedJwt`, constructeur
+       `(public string $headerJson, public string $claimsJson, public array $header, public array $claims)`.
+     - `Jwt::verify(string $token, Key $key, Expectations $expectations, int $now): DecodedJwt` (statique).
+       Étape 2 : `key_cannot_verify` si `$key->canVerify()` est faux. Puis `Jws::verify`. Puis, première moitié
+       de l'étape 9 : le contenu est un objet JSON en UTF-8, sinon `malformed_claims`. Les étapes 8 à 14
+       arrivent avec T07, T08 et T09 : `$expectations` et `$now` ne servent pas encore.
+     - `final readonly class VerifyJwtQuery`, constructeur, dans cet ordre :
+       `public string $token, public string $jwk, public ?string $algorithm, public string $type, public ?string $issuer, public ?string $audience, public bool $expirationRequired = true, public int $leeway = self::DEFAULT_LEEWAY`,
+       avec `public const int DEFAULT_LEEWAY = 30;`.
+     - `final readonly class VerifiedJwt`, constructeur
+       `(public string $headerJson, public string $claimsJson, public array $header, public array $claims)`. Les
+       deux tableaux sont typés `array<int|string, mixed>`.
+     - `final readonly class VerifyJwtHandler`, constructeur `(private ClockInterface $clock)` avec
+       `Psr\Clock\ClockInterface` ; `public function __invoke(VerifyJwtQuery $query): VerifiedJwt`. Dans
+       l'ordre : `Key::fromJwk`, `new Expectations(…)`, `Jwt::verify` avec
+       `$this->clock->now()->getTimestamp()`. Toute `RefusalException` devient une `JwtRefusedException` de même
+       motif et de même message. Le handler ne rend aucun type de `Core/Domain`.
+  3. Run les deux fichiers de test. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make mutation`. Expected : pass.
+- Done when: les JWS `HS256` des RFC sont acceptés, les jetons mal formés ou mal signés sont refusés avec le
+  motif attendu, et `make mutation` passe.
+
+### T06 — Contrôles de l'en-tête : `alg`, `kid`, `crit`
+- Status: todo
+- Implements: INV-24, INV-25, INV-26, INV-29, INV-30, CON-04 (« Vérifier un JWT », étapes 4 à 6), DEC-02, DEC-16,
+  DEC-23, SC-07, SC-22, SC-23, SC-24, SC-26, SC-27
+- Files: modify `src/Core/Domain/Jwt/Jws.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Jws.php` ; spec CON-04 « Vérifier un JWT » ;
+  `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` — la construction du handler et de la requête
+- Test first: `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Attentes par défaut : type `JWT`, les trois
+  dispenses. Les jetons viennent de `TokenForge::hs256('rfc7515-a1', …)`.
+  - SC-22, `#[Group('SC-22')]` : les lignes `{"typ":"JWT"}`, `{"alg":256,"typ":"JWT"}` et
+    `{"alg":"HS256","typ":"JWT","kid":7}` → `malformed_token`.
+  - SC-23, `#[Group('SC-23')]` : les cinq en-têtes refusés, et le scénario accepté. Ajoute
+    `{"alg":"HS256","typ":"JWT","crit":null}` → `unsupported_critical_parameter` (« quelle que soit sa valeur »).
+  - SC-24, `#[Group('SC-24')]` : les cinq lignes.
+  - SC-07, `#[Group('SC-07')]`, ligne `K-HS` : le jeton est `b64({"alg":"none","typ":"JWT"}).b64({"iss":"joe"}).`,
+    signature vide → `algorithm_mismatch`.
+  - SC-26, `#[Group('SC-26')]` : les deux scénarios.
+  - SC-27, `#[Group('SC-27')]`, « Doublon dans l'en-tête » : les deux lignes, en-tête écrit à la main.
+  - CON-04, ordre, `#[Group('INV-40')]` : en-tête `{"alg":7,"crit":["x"]}` → `malformed_token` (4 avant 5) ;
+    en-tête `{"alg":"RS256","crit":["x"]}` → `unsupported_critical_parameter` (5 avant 6).
+  - Tests qui passent avant le code, parce que le contrôle n'existe pas encore et que la signature est bonne : le
+    scénario accepté de SC-23, la ligne `HS256` de SC-24, les deux scénarios de SC-26, la première ligne de SC-27.
+- Steps:
+  1. Écris les tests. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : les
+     nouveaux tests de refus échouent, avec le motif `invalid_signature` ou sans aucun refus.
+  2. Dans `Jws::verify`, entre le décodage de l'en-tête et la signature, dans cet ordre : `alg` manquant ou qui
+     n'est pas une chaîne, ou `kid` présent qui n'est pas une chaîne → `malformed_token` ; `crit` présent, quelle
+     que soit sa valeur, `null` compris → `unsupported_critical_parameter` ; `alg` différent, caractère pour
+     caractère, de `$key->algorithm()->value` → `algorithm_mismatch`. Aucun autre paramètre n'est lu (INV-29).
+  3. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: un jeton `alg: none` est refusé avec `algorithm_mismatch`, et `make mutation` passe.
+
+### T07 — Type du jeton et types des claims
+- Status: todo
+- Implements: INV-31, INV-32, CON-04 (« Vérifier un JWT », étapes 8 et 9), CON-06, DEC-04, DEC-15, DEC-25, SC-28,
+  SC-29
+- Files: modify `src/Core/Domain/Jwt/Jwt.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Jwt.php` — le contrôle des claims écrit pour la signature (INV-20), à
+  réutiliser ; spec INV-31, CON-06
+- Test first: `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Attentes par défaut : les trois dispenses.
+  Jetons de `TokenForge::hs256('rfc7515-a1', …)`.
+  - SC-28, `#[Group('SC-28')]` : les neuf lignes.
+  - SC-29, `#[Group('SC-29')]` : les deux lignes acceptées, et les lignes `{"iss":1}` à `{"nbf":-1e400}`. Ajoute
+    `{"aud":{"0":"b"}}` → `malformed_claims`.
+  - CON-04, ordre, `#[Group('INV-40')]` : en-tête `{"alg":"HS256","typ":"at+jwt"}` et contenu `[]`, type attendu
+    `JWT` → `unexpected_type` (8 avant 9).
+  - Tests qui passent avant le code : les lignes acceptées de SC-28 et de SC-29.
+- Steps:
+  1. Écris les tests. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : les
+     nouveaux tests de refus échouent, parce qu'aucun refus n'est levé.
+  2. Dans `Jwt::verify`, après `Jws::verify` : étape 8, `unexpected_type` si `typ` manque, n'est pas une chaîne,
+     ou diffère de `$expectations->type` ; les deux valeurs se comparent en minuscules, après ajout du préfixe
+     `application/` à celle qui ne contient pas `/` (INV-31). Étape 9 : `malformed_claims` si le contenu n'est
+     pas un objet JSON en UTF-8, ou si un claim enregistré présent n'a pas le type du CON-06. Le contrôle des
+     types est le même qu'à la signature, avec un autre motif : une seule implémentation. La règle des URI
+     (INV-21) ne s'applique pas ici (DEC-25).
+  3. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: SC-28 et SC-29 passent en entier, et `make mutation` passe.
+
+### T08 — Émetteur et audience
+- Status: todo
+- Implements: INV-30 (claims), INV-33, INV-34, INV-35, CON-04 (« Vérifier un JWT », étapes 10 et 11), DEC-09,
+  SC-27, SC-30, SC-31
+- Files: modify `src/Core/Domain/Jwt/Jwt.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Jwt.php`, `Expectations.php` ; spec INV-33 à INV-35
+- Test first: `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Type attendu `JWT`, dispense d'expiration.
+  Jetons de `TokenForge::hs256('rfc7515-a1', '{"alg":"HS256","typ":"JWT"}', <claims>)`.
+  - SC-30, `#[Group('SC-30')]` : les huit lignes, avec la dispense d'audience. La forme NFD de `é` est
+    `"e\u{0301}"`, la forme NFC `"\u{00e9}"`.
+  - SC-31, `#[Group('SC-31')]` : les neuf lignes, avec la dispense d'émetteur.
+  - SC-27, `#[Group('SC-27')]`, « Doublon dans les claims », claims écrits à la main.
+  - CON-04, ordre, `#[Group('INV-40')]` : claims `{"iss":"eve","aud":"autre"}`, émetteur `joe`, audience `api` →
+    `issuer_mismatch` (10 avant 11).
+  - Tests qui passent avant le code : les lignes acceptées de SC-30 et de SC-31.
+- Steps:
+  1. Écris les tests. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : les
+     nouveaux tests de refus échouent, parce qu'aucun refus n'est levé.
+  2. Dans `Jwt::verify`, après l'étape 9. Étape 10 : si `$expectations->issuer` n'est pas `null`,
+     `issuer_mismatch` quand `iss` manque ou n'est pas, caractère pour caractère (`===`), cet émetteur ; avec
+     `null`, aucun contrôle. Étape 11 : si `$expectations->audience` n'est pas `null`, `audience_mismatch` quand
+     `aud` manque, ou n'est ni cette audience ni un tableau qui la contient (comparaison stricte) ; avec `null`,
+     `audience_mismatch` dès que `aud` est présent, tableau vide compris (INV-35).
+  3. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: SC-30, SC-31 et SC-27 passent en entier, et `make mutation` passe.
+
+### T09 — Expiration, `nbf`, tolérance et ordre complet
+- Status: todo
+- Implements: INV-33, INV-36, INV-37, INV-38, INV-39, INV-40, CON-04 (« Vérifier un JWT », étapes 12 à 14),
+  DEC-05, DEC-06, SC-06, SC-32, SC-33, SC-34, SC-36
+- Files: modify `src/Core/Domain/Jwt/Jwt.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Jwt.php` ; spec INV-36 à INV-40 ;
+  `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` — l'instant courant se donne à la construction du handler
+- Test first: `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Type attendu `JWT`, dispenses d'émetteur et
+  d'audience sauf mention contraire. « Sans dispense d'expiration » : `expirationRequired: true`. « La tolérance
+  par défaut » : le champ `leeway` n'est pas passé à `VerifyJwtQuery`.
+  - SC-32, `#[Group('SC-32')]` : les neuf lignes.
+  - SC-33, `#[Group('SC-33')]` : les deux lignes.
+  - SC-34, `#[Group('SC-34')]` : les quatre lignes, avec la dispense d'expiration.
+  - SC-06, `#[Group('SC-06')]` : le scénario, instant courant 1300819379, tolérance 0, sans dispense
+    d'expiration.
+  - SC-36, `#[Group('SC-36')]`, premier « Scenario Outline » : les dix lignes, instant courant 2000. « Signé par
+    la clé de rfc7520-44 » : `TokenForge::hs256('rfc7520-44', …)`. Pour « aucun en-tête ni aucun claim n'est
+    rendu », le test constate que l'appel lève une `JwtRefusedException`, donc ne rend rien, et que son message
+    ne contient ni `eve`, ni `autre`, ni `at+jwt`.
+  - Tests qui passent avant le code : les lignes acceptées de SC-32, SC-33 et SC-34, SC-06, et les sept premières
+    lignes de SC-36.
+- Steps:
+  1. Écris les tests. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : les
+     nouveaux tests de refus échouent, parce qu'aucun refus n'est levé.
+  2. Dans `Jwt::verify`, après l'étape 11. Étape 12 : `missing_expiration` si `exp` manque et que
+     `$expectations->expirationRequired` est vrai. Étape 13 : si `exp` est présent, avec ou sans dispense,
+     `expired` quand `$now >= exp + leeway`. Étape 14 : si `nbf` est présent, `not_yet_valid` quand
+     `$now < nbf - leeway`. `exp` et `nbf` peuvent être des décimaux : ne les convertis pas en entier.
+  3. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: les quatorze étapes du CON-04 sont appliquées dans l'ordre, et `make mutation` passe.
+
+### T10 — Un refus de vérification est journalisé
+- Status: todo
+- Implements: INV-55, INV-56, DEC-22, SC-41
+- Files: modify `src/Core/Application/Jwt/VerifyJwtHandler.php`,
+  `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Application/Jwt/VerifyJwtHandler.php` ; `CONTRIBUTING.md:65-81` — tester un log par son
+  niveau et son contexte avec `Monolog\Handler\TestHandler` ; `doc/logs.md:9-32`
+- Test first: `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Le handler se construit maintenant par
+  `new VerifyJwtHandler(new MockClock(…), new Logger('app', [$logs]))`, `$logs` étant un `TestHandler`. Change la
+  méthode privée qui construit le handler pour tous les tests du fichier.
+  - SC-41, `#[Group('SC-41')]`, « Log d'un refus » : les trois lignes. `$logs->getRecords()` a exactement un
+    enregistrement, de niveau `Level::Info`, dont le contexte est exactement `['reason' => '<motif>']`. Ni son
+    message ni l'encodage JSON de son contexte ne contiennent le jeton, la valeur `k` de la JWK, ni `eve`.
+  - SC-41, « Aucun log sans refus » : instant courant 1300819379, `$logs->getRecords()` est vide.
+- Steps:
+  1. Écris les tests et adapte la construction du handler. Run
+     `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : fail, le constructeur n'accepte
+     pas de second argument.
+  2. `VerifyJwtHandler` : constructeur `(private ClockInterface $clock, private LoggerInterface $logger)` avec
+     `Psr\Log\LoggerInterface`. Pour toute `RefusalException`, venue de la clé, des attentes ou du jeton, il
+     écrit un log `info` dont le message est un texte fixe en anglais et le contexte `['reason' => <motif>]`,
+     puis lève la `JwtRefusedException`. Un JWT accepté n'écrit rien. Ni `SignJwtHandler` ni le domaine ne
+     reçoivent de journal.
+  3. Run `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make mutation`. Expected : pass.
+- Done when: chaque refus de `VerifyJwtHandler` produit un log `info` et un seul, et `make mutation` passe.
+
+### T11 — Signature ECDSA : DER ↔ R‖S
+- Status: todo
+- Implements: INV-18, INV-54, DEC-19, SC-04
+- Files: create `src/Core/Domain/Jwt/Der.php`, `tests/Core/Domain/Jwt/DerTest.php`
+- Read first: spec INV-18, INV-54, DEC-19, SC-04
+- Test first: `tests/Core/Domain/Jwt/DerTest.php`
+  - SC-04, `#[Group('SC-04')]` : les quatre lignes. Le test assemble la signature DER à la main :
+    `0x30 <longueur> 0x02 <longueur de R> <R> 0x02 <longueur de S> <S>`, un entier dont le premier octet est
+    ≥ `0x80` étant précédé d'un octet nul. Il vérifie que `Der::ecdsaSignatureToRaw` rend 64 octets, R puis S,
+    chacun complété à gauche par des octets nuls, et que `Der::rawToEcdsaSignature` de ce résultat rend la
+    signature DER de départ.
+- Steps:
+  1. Crée le squelette, écris les tests. Run `make test R=tests/Core/Domain/Jwt/DerTest.php`. Expected : fail
+     sur `LogicException`.
+  2. `final class Der` : `public static function ecdsaSignatureToRaw(string $der): string` et
+     `public static function rawToEcdsaSignature(string $raw): string`. `$der` vient toujours d'`openssl_sign`
+     et `$raw` fait toujours 64 octets (INV-28 le garantit en amont) : n'écris aucun contrôle de forme, aucun
+     test ne pourrait l'atteindre. Pour P-256, toutes les longueurs DER tiennent sur un octet.
+  3. Run `make test R=tests/Core/Domain/Jwt/DerTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: l'aller-retour des quatre exemples rend les octets de départ, et `make mutation` passe.
+
+### T12 — Chargement d'une clé `EC`
+- Status: todo
+- Implements: INV-04, INV-08, INV-09, INV-13, INV-26, INV-40, CON-04 (« Charger une clé », étapes 2, 3 et 9),
+  CON-05, DEC-19, SC-07, SC-10, SC-12, SC-16
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`,
+  `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Key.php`, `Jwk.php` ; spec CON-04 « Charger une clé », CON-05, DEC-19 ;
+  `tests/Support/Jwt/RfcVectors.php`
+- Test first:
+  - `tests/Core/Domain/Jwt/KeyTest.php`
+    - SC-12, `#[Group('SC-12')]` : les sept lignes. Les variantes se fabriquent avec `RfcVectors::jwkJson` et
+      `RfcVectors::b64`.
+    - SC-10, `#[Group('SC-10')]` : les lignes `rfc7515-a3` sans `x`, sans `crv`, et dont `crv` vaut 256 →
+      `malformed_key`.
+    - INV-13, `#[Group('INV-13')]` : la JWK `rfc7515-a3` chargée avec `ES256` est liée à `ES256`, `canSign()`
+      rend `true` ; sans son membre `d`, `canSign()` rend `false` et `canVerify()` `true`.
+    - INV-02, `#[Group('SC-09')]` : la JWK `rfc7515-a3` chargée avec `HS256` → `key_algorithm_mismatch`.
+  - `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` — SC-07, `#[Group('SC-07')]`, ligne `K-EC-pub` (la JWK
+    `rfc7515-a3` sans `d`, algorithme `ES256`) → `algorithm_mismatch`.
+  - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-16, `#[Group('SC-16')]`, ligne `K-EC-pub` : signer
+    un JWT de type `JWT` et de claims `{}` → `key_cannot_sign`.
+- Steps:
+  1. Écris les tests. Run les trois fichiers de test. Expected : fail, la clé `EC` est refusée avec
+     `unsupported_key`.
+  2. Dans `Key::fromJwk`, accepte `kty` `EC`, dans l'ordre du CON-04 : étape 2, `unsupported_key` si `crv` est
+     une chaîne autre que `P-256` ; étape 3, `malformed_key` si `crv` manque ou n'est pas une chaîne, si `x` ou
+     `y` manque, n'est pas du base64url strict ou ne fait pas 32 octets, si `d` est présent et ne fait pas 32
+     octets ; étapes 4 à 8 comme pour `oct` ; étape 9, `invalid_key`. La clé est privée si `d` est présent.
+     Constaté en PHP 8.5.13 avec OpenSSL 3.5.7 :
+     - `openssl_pkey_new(['ec' => ['curve_name' => 'prime256v1', 'x' => …, 'y' => …]])` construit la clé
+       publique sans en générer, et rend `false` pour un point hors de la courbe. Avec `'d'` en plus, il
+       construit la clé privée, et accepte un `d` qui ne correspond pas au point.
+     - Pour contrôler `d` (INV-09) : construis une clé avec `d` seul, et compare le PEM public que rend
+       `openssl_pkey_get_details(…)['key']` pour cette clé à celui de la clé construite avec `x` et `y`. Ne
+       compare pas les octets `x` et `y` du tableau `ec` : OpenSSL y retire les octets nuls de tête.
+     - Garde toujours la clé publique construite avec `x` et `y` : elle servira à vérifier (T15).
+     - Un seul endroit transforme un `false` d'OpenSSL en `invalid_key`, et T13 le réutilisera pour `RSA`. Seul
+       le point hors de la courbe de SC-12 peut l'atteindre.
+     - Si `openssl_pkey_new` émet un avertissement PHP quand il échoue, il ne doit pas sortir de `src/`
+       (`phpunit.dist.xml` fait échouer la suite sur un avertissement) : mets l'opérateur `@` sur cet appel, et
+       sur lui seul, avec un commentaire qui dit pourquoi. La ligne « le dernier bit de y est inversé » de SC-12
+       couvre ce chemin.
+     `sign` et `verify` pour `ES256` arrivent avec T15 : n'écris ici aucune branche pour eux.
+  3. Run les trois fichiers de test. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: SC-12 passe en entier, aucune méthode de `Key` n'a un CRAP ≥ 9, et `make mutation` passe.
+
+### T13 — Chargement d'une clé `RSA`
+- Status: todo
+- Implements: INV-02, INV-04, INV-05, INV-07, INV-10, INV-13, INV-26, CON-04 (« Charger une clé »), CON-05,
+  DEC-19, SC-07, SC-08, SC-10, SC-11, SC-13, SC-16
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `src/Core/Domain/Jwt/Der.php`,
+  `tests/Core/Domain/Jwt/KeyTest.php`, `tests/Core/Domain/Jwt/DerTest.php`, `tests/Support/Jwt/RfcVectors.php`,
+  `tests/Support/Jwt/TokenForge.php`, `tests/Core/Application/Jwt/SignJwtHandlerTest.php`,
+  `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Key.php` — le chargement `EC` et l'endroit unique qui rend `invalid_key` ;
+  `src/Core/Domain/Jwt/Der.php` ; spec CON-05, DEC-19, INV-05, INV-07, INV-10
+- Test first:
+  - `tests/Core/Domain/Jwt/DerTest.php` — DEC-19, `#[Group('DEC-19')]` : pour `n` et `e` du vecteur `rfc7515-a2`,
+    `Der::rsaSubjectPublicKeyInfo` rend les octets DER du PEM public qu'OpenSSL donne pour la même clé
+    (`RfcVectors::rsaPublicPem('rfc7515-a2')`, corps décodé avec `base64_decode`).
+  - `tests/Core/Domain/Jwt/KeyTest.php`
+    - SC-10, `#[Group('SC-10')]` : les lignes `rfc7515-a2` sans `n`, sans `e`, et dont `n` est précédé d'un octet
+      nul puis réencodé → `malformed_key`. Ajoute : `d` précédé d'un octet nul → `malformed_key` (INV-05).
+    - SC-11, `#[Group('SC-11')]` : les deux lignes `RSA`. Le `n` de 2 047 bits est celui de `rfc7515-a2` dont le
+      premier octet est remplacé par `0x7f`.
+    - SC-13, `#[Group('SC-13')]` : les quatre lignes. « Liée et privée » : `algorithm()` rend `RS256` et
+      `canSign()` rend `true`. Ajoute : `p` seul présent sans `d` ni les quatre autres → `malformed_key`.
+    - SC-08, `#[Group('SC-08')]`, « Une clé RSA ne se lie pas à HS256 ».
+    - INV-13, `#[Group('INV-13')]` : la JWK `rfc7515-a2` sans `d`, `p`, `q`, `dp`, `dq`, `qi` : `canSign()` rend
+      `false`, `canVerify()` `true`.
+    - INV-40, `#[Group('INV-40')]` : `oth` qui vaut `[]` et `qi` retiré → `malformed_key` (3 avant 4) ; `n` de
+      2 047 bits chargé avec `HS256` → `key_algorithm_mismatch` (7 avant 8).
+  - `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+    - SC-07, `#[Group('SC-07')]`, ligne `K-RS-pub` → `algorithm_mismatch`.
+    - SC-08, `#[Group('SC-08')]`, « Un HS256 calculé avec une clé publique RSA » : le jeton est
+      `TokenForge::hs256WithSecret(RfcVectors::rsaPublicPem('rfc7515-a2'), '{"alg":"HS256","typ":"JWT"}', '{}')`,
+      vérifié avec `K-RS-pub` → `algorithm_mismatch`.
+  - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-16, `#[Group('SC-16')]`, ligne `K-RS-pub` →
+    `key_cannot_sign`.
+- Steps:
+  1. Aides des tests. Dans `RfcVectors` : `rsaPrivateKey(string $vector): \OpenSSLAsymmetricKey`, construite
+     avec `openssl_pkey_new(['rsa' => ['n' => …, 'e' => …, 'd' => …, 'p' => …, 'q' => …, 'dmp1' => dp, 'dmq1' => dq, 'iqmp' => qi]])`
+     à partir des membres décodés, sans rien générer ; `rsaPublicPem(string $vector): string`, le
+     `openssl_pkey_get_details(…)['key']` de cette clé ; `publicJwkJson(string $vector): string`, la JWK sans
+     `d`, `p`, `q`, `dp`, `dq`, `qi`. Dans `TokenForge` :
+     `hs256WithSecret(string $secret, string $headerJson, string $payload): string`.
+  2. Crée le squelette de `Der::rsaSubjectPublicKeyInfo`, écris les tests. Run les quatre fichiers de test.
+     Expected : fail sur `LogicException`, ou parce que la clé `RSA` est refusée avec `unsupported_key`.
+  3. `Der::rsaSubjectPublicKeyInfo(string $modulus, string $exponent): string` (statique) rend le DER
+     `SubjectPublicKeyInfo` d'une clé RSA : `SEQUENCE { SEQUENCE { OID 1.2.840.113549.1.1.1, NULL }, BIT STRING { SEQUENCE { INTEGER n, INTEGER e } } }`.
+     Un entier dont le premier octet est ≥ `0x80` est précédé d'un octet nul. Écris l'encodage des longueurs
+     par une seule formule générale (forme courte sous 128, forme longue au-delà), sans branche par taille.
+  4. Dans `Key::fromJwk`, accepte `kty` `RSA`, dans l'ordre du CON-04 : étape 3, `malformed_key` si `n` ou `e`
+     manque ou n'est pas du base64url strict, si un entier présent parmi `n`, `e`, `d`, `p`, `q`, `dp`, `dq`,
+     `qi` commence par un octet nul, si une partie seulement de `p`, `q`, `dp`, `dq`, `qi` est présente, ou si
+     l'un d'eux est présent sans `d` ; étape 4, `unsupported_key` si `oth` est présent ; étape 8, `weak_key` si
+     `n` fait moins de 2 048 bits ; étape 9, `invalid_key`. La clé est privée si `d` est présent. Constaté en
+     PHP 8.5.13 avec OpenSSL 3.5.7 :
+     - clé publique : `openssl_pkey_get_public` du PEM (`-----BEGIN PUBLIC KEY-----`) qui enveloppe
+       `Der::rsaSubjectPublicKeyInfo`. Construis-la toujours, même pour une clé privée : `openssl_verify`
+       refuse, avec un avertissement PHP, une clé privée RSA construite par composants.
+     - clé privée : `openssl_pkey_new(['rsa' => […]])` avec `n`, `e`, `d`, et `p`, `q`, `dmp1`, `dmq1`, `iqmp`
+       quand la JWK porte `p`, `q`, `dp`, `dq`, `qi`.
+     - OpenSSL ne refuse aucune de ces clés RSA, même avec un `d` ou un `e` faux : le `false` d'OpenSSL passe
+       par l'endroit unique écrit pour `EC`, sans nouvelle branche.
+     `sign` et `verify` pour `RS256` arrivent avec T14 : n'écris ici aucune branche pour eux.
+  5. Run les quatre fichiers de test. Expected : pass.
+  6. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: SC-13 et les lignes `RSA` de SC-10 et SC-11 passent, la confusion d'algorithme est refusée, et
+  `make mutation` passe.
+
+### T14 — Signer et vérifier en `RS256`
+- Status: todo
+- Implements: INV-17 (`RS256`), INV-27, INV-41, CON-04 (`invalid_key` à la signature, `invalid_signature`),
+  DEC-27, SC-01, SC-02, SC-25, SC-42
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`,
+  `tests/Core/Domain/Jwt/JwsTest.php`, `tests/Support/Jwt/TokenForge.php`,
+  `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+- Read first: `src/Core/Domain/Jwt/Key.php` — `sign` et `verify` en `HS256`, les deux clés OpenSSL d'une clé
+  `RSA` ; spec INV-41, DEC-27, spec §8.1 (ligne « Une branche d'erreur d'OpenSSL ») ;
+  `tests/Support/Jwt/RfcVectors.php`
+- Test first:
+  - `tests/Core/Domain/Jwt/KeyTest.php` — SC-02, `#[Group('SC-02')]`, vecteurs `rfc7515-a2` et `rfc7520-41`,
+    chargés avec `RS256`.
+  - `tests/Core/Domain/Jwt/JwsTest.php` — SC-01, `#[Group('SC-01')]`, vecteurs `rfc7515-a2` et `rfc7520-41`,
+    avec la JWK sans ses membres privés (`RfcVectors::publicJwkJson`), chargée avec `RS256`. Ajoute : le JWS du
+    vecteur `rfc7515-a2` est aussi accepté avec la JWK privée complète.
+  - `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` — SC-25, `#[Group('SC-25')]`, les trois lignes `RSA`.
+    Le jeton de la troisième vient de
+    `TokenForge::rsa('rfc7515-a2', '{"alg":"RS256"}', '{}', OPENSSL_ALGO_SHA512)`.
+  - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-42, `#[Group('SC-42')]`.
+- Steps:
+  1. Dans `TokenForge`, ajoute `rsa(string $vector, string $headerJson, string $payload, int $algorithm): string`,
+     qui signe avec `openssl_sign` et `RfcVectors::rsaPrivateKey($vector)`.
+  2. Écris les tests. Run les quatre fichiers de test. Expected : fail, `Key` ne sait ni signer ni vérifier en
+     `RS256`.
+  3. Dans `Key` : `sign` en `RS256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, puis
+     vérifie la signature produite avec la clé publique (INV-41). Une seule instruction refuse avec
+     `invalid_key` : quand `openssl_sign` rend `false` ou que cette vérification ne rend pas 1. N'écris pas de
+     branche pour le seul échec d'`openssl_sign` : aucune clé chargée ne l'atteint. Écris ce contrôle pour
+     « une signature asymétrique », pas pour `RS256` seul : T15 le réutilise pour `ES256`. `verify` en `RS256`
+     rend `true` quand `openssl_verify(…, OPENSSL_ALGO_SHA256)` avec la clé publique rend exactement 1, `false`
+     pour tout autre résultat.
+  4. Run les quatre fichiers de test. Expected : pass.
+  5. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: les deux signatures publiées `RS256` sont reproduites, SC-42 est refusé avec `invalid_key`, et
+  `make mutation` passe.
+
+### T15 — Signer et vérifier en `ES256`
+- Status: todo
+- Implements: INV-18, INV-27, INV-28, INV-41, DEC-07, DEC-19, SC-01, SC-03, SC-25
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/JwsTest.php`,
+  `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`,
+  `tests/Support/Jwt/TokenForge.php`
+- Read first: `src/Core/Domain/Jwt/Key.php` — la signature asymétrique et son contrôle (INV-41) ;
+  `src/Core/Domain/Jwt/Der.php` ; spec INV-18, INV-28
+- Test first:
+  - `tests/Core/Domain/Jwt/JwsTest.php` — SC-01, `#[Group('SC-01')]`, vecteur `rfc7515-a3`, JWK sans `d`,
+    chargée avec `ES256`.
+  - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-03, `#[Group('SC-03')]` : un seul test signe 200
+    JWT avec `SignJwtHandler` et `K-EC`, vérifie que la troisième partie de chacun se décode en 64 octets, et
+    que `VerifyJwtHandler` accepte chacun avec `K-EC-pub`, type `JWT` et les trois dispenses.
+  - `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` — SC-25, `#[Group('SC-25')]`, les quatre lignes `EC`.
+    Les variantes du JWS `rfc7515-a3` se fabriquent en décodant sa troisième partie, en changeant les octets,
+    puis avec `TokenForge::fromParts`.
+- Steps:
+  1. Écris les tests. Run les trois fichiers de test. Expected : fail, `Key` ne sait ni signer ni vérifier en
+     `ES256`.
+  2. Dans `Key` : `sign` en `ES256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, passe
+     par le contrôle de la signature asymétrique déjà écrit (INV-41), puis rend `Der::ecdsaSignatureToRaw` de
+     la signature DER : 64 octets. `verify` en `ES256` rend `false` si la signature ne fait pas exactement 64
+     octets (INV-28) ; sinon il la convertit avec `Der::rawToEcdsaSignature` et rend `true` quand
+     `openssl_verify` avec la clé publique rend exactement 1. Constaté : pour une signature de 64 octets nuls,
+     `openssl_verify` rend 0 ou −1, sans avertissement PHP.
+  3. Run les trois fichiers de test. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: le JWS `ES256` de la RFC 7515 est accepté, les 200 JWT de SC-03 font l'aller-retour, et
+  `make mutation` passe sans mutant sauté.
+
+### T16 — Forme publique d'une clé
+- Status: todo
+- Implements: INV-14, CON-07, DEC-18, SC-17
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`
+- Read first: `src/Core/Domain/Jwt/Key.php` ; spec INV-14, CON-07
+- Test first: `tests/Core/Domain/Jwt/KeyTest.php`
+  - SC-17, `#[Group('SC-17')]` : les trois scénarios. Le texte attendu se compare avec `assertSame`, ordre des
+    membres compris.
+  - INV-14, `#[Group('INV-14')]` : la forme publique de la JWK `rfc7515-a2` (sans `kid`, clé privée complète,
+    chargée avec `RS256`) est exactement `{"kty":"RSA","alg":"RS256","n":"<n>","e":"AQAB"}` : aucun membre privé.
+- Steps:
+  1. Crée le squelette de `publicJwk`, écris les tests. Run `make test R=tests/Core/Domain/Jwt/KeyTest.php`.
+     Expected : fail sur `LogicException`.
+  2. `public function publicJwk(): string` dans `Key`. Pour `RSA` et `EC` : le texte JSON, sans espace, des
+     membres `kty`, `alg`, `kid` s'il était présent, puis `n` et `e`, ou `crv`, `x` et `y`, dans cet ordre, avec
+     l'écriture base64url de la JWK lue. Encode avec `json_encode(…, JSON_THROW_ON_ERROR)`, sans autre option.
+     Pour `oct` : refus `no_public_form`.
+  3. Run `make test R=tests/Core/Domain/Jwt/KeyTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
+- Done when: SC-17 passe, et `make mutation` passe.
+
+### T17 — Commande `app:jwt:sign`
+- Status: todo
+- Implements: INV-15, INV-50, INV-52, INV-53, CON-01, CON-04 (`invalid_usage`), DEC-11, DEC-20, SC-18, SC-39, SC-40
+- Files: create `src/UserInterface/Cli/SignJwtConsoleCommand.php`,
+  `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
+- Read first: spec CON-01, INV-50, INV-52, INV-53 ; `src/Core/Application/Jwt/SignJwtHandler.php`,
+  `SignJwtCommand.php`, `JwtRefusedException.php` ; `config/services.php` — toute classe de `src/` est déjà un
+  service ; `tests/Support/Jwt/RfcVectors.php`
+- Test first: `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`, qui étend
+  `Symfony\Bundle\FrameworkBundle\Test\KernelTestCase`. La commande s'obtient par
+  `(new Application(self::bootKernel()))->find('app:jwt:sign')`
+  (`Symfony\Bundle\FrameworkBundle\Console\Application`) et se lance avec
+  `Symfony\Component\Console\Tester\CommandTester`, par
+  `execute([...], ['capture_stderr_separately' => true])`. La sortie standard est `getDisplay()`, la sortie
+  d'erreur `getErrorOutput()`, le code `getStatusCode()`. Un fichier de clé est un fichier temporaire
+  (`tempnam(sys_get_temp_dir(), 'jwk')`), supprimé dans `tearDown`.
+  - INV-50, `#[Group('SC-38')]` : `--key=<rfc7515-a1> --alg=HS256 --typ=JWT '{"iss":"joe","exp":1300819380}'`
+    rend le code 0, et la sortie standard est exactement le JWT de SC-05 suivi de `"\n"`.
+  - SC-39, `#[Group('SC-39')]` : les quatre lignes `app:jwt:sign`. Code 1, sortie standard vide, sortie d'erreur
+    qui commence par `<motif>:`.
+  - SC-40, `#[Group('SC-40')]` : les cinq lignes `app:jwt:sign`. Une option absente n'est pas passée à
+    `execute` ; `--key=` est `['--key' => '']`.
+  - SC-18, `#[Group('SC-18')]` : les trois lignes `app:jwt:sign`. Pour chaque membre `k`, `d`, `p`, `q`, `dp`,
+    `dq`, `qi` du fichier, ni la sortie standard ni la sortie d'erreur ne contiennent sa valeur base64url, ni
+    ses octets décodés.
+  - INV-52, `#[Group('SC-39')]` : lancée sans `capture_stderr_separately`, avec une option `--typ` absente, la
+    commande rend le code 1 et `getDisplay()` commence par `invalid_usage:`.
+- Steps:
+  1. Crée le squelette de la commande (`configure` complet, `execute` qui lève `LogicException`), écris les
+     tests. Run `make test R=tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`. Expected : fail sur
+     `LogicException`.
+  2. `#[AsCommand(name: 'app:jwt:sign', description: '…')] final class SignJwtConsoleCommand extends Command`,
+     constructeur `(private readonly SignJwtHandler $handler)`. `configure` déclare les options `key`, `alg`,
+     `typ` en `InputOption::VALUE_REQUIRED` et l'argument `claims` en `InputArgument::OPTIONAL` : c'est la
+     commande qui contrôle leur présence. `execute` :
+     - `invalid_usage` si `--key`, `--typ` ou `claims` vaut `null`, ou si le fichier de clé n'est pas lisible.
+       Une valeur vide compte comme donnée. Lecture du fichier : `is_file($path)` d'abord, car
+       `file_get_contents('')` lève `ValueError` ; puis un `file_get_contents` dont le `false` est le même refus,
+       dans la même condition, sans branche à part.
+     - appelle le handler avec `new SignJwtCommand(jwk, alg, typ, claims)` ;
+     - succès : écrit le JWT et un saut de ligne sur la sortie standard, avec `OutputInterface::OUTPUT_RAW`, et
+       rend `Command::SUCCESS` ;
+     - `JwtRefusedException` ou usage invalide : n'écrit rien sur la sortie standard, écrit `<motif>: <message>`
+       et un saut de ligne sur la sortie d'erreur, et rend `Command::FAILURE`. La sortie d'erreur est
+       `$output->getErrorOutput()` quand `$output` est une `ConsoleOutputInterface`, `$output` sinon.
+     Le motif `invalid_usage` est une constante de la commande : `UserInterface` n'atteint pas `Core/Domain`.
+  3. Run `make test R=tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make mutation`. Expected : pass.
+- Done when: `make console CMD="list app"` montre `app:jwt:sign`, les tests passent, et `make mutation` passe.
+
+### T18 — Commande `app:jwt:verify`
+- Status: todo
+- Implements: INV-15, INV-51, INV-52, INV-53, INV-55 (canal `app`), CON-02, CON-04 (`invalid_usage`), DEC-11,
+  DEC-20, DEC-22, SC-18, SC-38, SC-39, SC-40, SC-41
+- Files: create `src/UserInterface/Cli/VerifyJwtConsoleCommand.php`,
+  `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php`
+- Read first: spec CON-02, INV-51 à INV-53 ; `src/UserInterface/Cli/SignJwtConsoleCommand.php` et son test — la
+  même forme ; `src/Core/Application/Jwt/VerifyJwtHandler.php`, `VerifyJwtQuery.php`, `VerifiedJwt.php`
+- Test first: `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php`, qui étend `KernelTestCase`. Les deux
+  commandes s'obtiennent par `(new Application(self::bootKernel()))->find(…)` et se lancent avec
+  `CommandTester`, par `execute([...], ['capture_stderr_separately' => true])`. Une option sans valeur se passe
+  par `'--no-iss' => true`. L'instant courant se fixe après `bootKernel` et avant `find`, par
+  `self::getContainer()->set('clock', new MockClock(new \DateTimeImmutable('@<instant>')))`. Si le conteneur
+  répond que le service `clock` est déjà initialisé, utilise à la place
+  `Symfony\Component\Clock\Clock::set(new MockClock(…))` et remets l'horloge d'origine dans `tearDown`.
+  - SC-38, `#[Group('SC-38')]` : les trois lignes de l'aller-retour, et le scénario « Un jeton signé par une clé
+    est refusé avec une autre ». La forme publique d'une clé vient de
+    `Key::fromJwk(…)->publicJwk()`, écrite dans un fichier temporaire.
+  - INV-51, `#[Group('SC-38')]` : un JWT signé avec les claims `{"note":"<info>x</info>"}` est rendu tel quel sur
+    la sortie standard, balises comprises.
+  - SC-39, `#[Group('SC-39')]` : les six lignes `app:jwt:verify`, instant courant 1300819379.
+  - SC-40, `#[Group('SC-40')]` : les dix lignes `app:jwt:verify`.
+  - SC-18, `#[Group('SC-18')]` : la ligne `app:jwt:verify`.
+  - INV-52, `#[Group('SC-39')]` : lancée sans `capture_stderr_separately` et sans `--typ`, la commande rend le
+    code 1 et `getDisplay()` commence par `invalid_usage:`.
+  - INV-55, `#[Group('SC-41')]` : un `Monolog\Handler\TestHandler` est ajouté par
+    `self::getContainer()->get('monolog.logger')->pushHandler(…)` ; après la première commande de SC-39
+    (`algorithm_mismatch`), il a un enregistrement dont `channel` vaut `'app'`, de niveau `Level::Info`, et de
+    contexte `['reason' => 'algorithm_mismatch']`.
+- Steps:
+  1. Crée le squelette de la commande (`configure` complet, `execute` qui lève `LogicException`), écris les
+     tests. Run `make test R=tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php`. Expected : fail sur
+     `LogicException`.
+  2. `#[AsCommand(name: 'app:jwt:verify', description: '…')] final class VerifyJwtConsoleCommand extends Command`,
+     constructeur `(private readonly VerifyJwtHandler $handler)`. `configure` : options `key`, `alg`, `typ`,
+     `iss`, `aud`, `leeway` en `InputOption::VALUE_REQUIRED` ; `no-iss`, `no-aud`, `no-exp` en
+     `InputOption::VALUE_NONE` ; argument `token` en `InputArgument::OPTIONAL`. `execute` :
+     - `invalid_usage` si `--key`, `--typ` ou `token` vaut `null` ; si `--iss` et `--no-iss` sont donnés tous
+       les deux, ou aucun des deux ; de même pour `--aud` et `--no-aud` ; si `--leeway` est donné et que
+       `filter_var($leeway, FILTER_VALIDATE_INT)` rend `false` ; si le fichier de clé n'est pas lisible, lu
+       comme dans `SignJwtConsoleCommand`. Une valeur vide compte comme donnée : `--iss=` passe `''` au handler.
+     - appelle le handler avec un `VerifyJwtQuery` : `issuer` vaut `null` avec `--no-iss`, `audience` vaut `null`
+       avec `--no-aud`, `expirationRequired` vaut `false` avec `--no-exp`, `leeway` vaut l'entier donné, ou
+       `VerifyJwtQuery::DEFAULT_LEEWAY` sans `--leeway` ;
+     - succès : écrit `headerJson`, un saut de ligne, `claimsJson`, un saut de ligne sur la sortie standard,
+       avec `OutputInterface::OUTPUT_RAW`, et rend `Command::SUCCESS` ;
+     - refus ou usage invalide : comme `SignJwtConsoleCommand`, `<motif>: <message>` sur la sortie d'erreur,
+       rien sur la sortie standard, `Command::FAILURE`.
+     La commande n'a pas d'horloge : seul `VerifyJwtHandler` en lit une.
+  3. Run `make test R=tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php`. Expected : pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
+     Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make openapi-check`, `make openapi-lint`, `make composer-audit`, `make mutation`. Expected : pass.
+- Done when: un JWT signé par `app:jwt:sign` est accepté par `app:jwt:verify` avec la clé correspondante et
+  refusé avec une autre, et tous les checks de « Commands » passent.
