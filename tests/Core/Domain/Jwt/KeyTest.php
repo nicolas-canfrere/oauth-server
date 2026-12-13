@@ -508,6 +508,60 @@ final class KeyTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function publicForms(): iterable
+    {
+        $member = self::writtenMember(...);
+
+        yield 'RSA key with kid' => [
+            RfcVectors::jwkJson('rfc7520-41'),
+            'RS256',
+            '{"kty":"RSA","alg":"RS256","kid":"bilbo.baggins@hobbiton.example","n":"' . $member('rfc7520-41', 'n') . '","e":"AQAB"}',
+        ];
+        yield 'EC key without kid' => [
+            RfcVectors::jwkJson('rfc7515-a3'),
+            'ES256',
+            '{"kty":"EC","alg":"ES256","crv":"P-256","x":"' . $member('rfc7515-a3', 'x') . '","y":"' . $member('rfc7515-a3', 'y') . '"}',
+        ];
+        yield 'complete private RSA key without kid' => [
+            RfcVectors::jwkJson('rfc7515-a2'),
+            'RS256',
+            '{"kty":"RSA","alg":"RS256","n":"' . $member('rfc7515-a2', 'n') . '","e":"AQAB"}',
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('publicForms')]
+    public function it_should_write_only_the_public_members_of_an_asymmetric_key(
+        string $jwk,
+        string $algorithm,
+        string $expected,
+    ): void {
+        // GIVEN
+        $key = Key::fromJwk($jwk, $algorithm);
+
+        // WHEN
+        $publicJwk = $key->publicJwk();
+
+        // THEN
+        self::assertSame($expected, $publicJwk);
+    }
+
+    #[Test]
+    public function it_should_refuse_the_public_form_of_a_symmetric_key(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1'), 'HS256');
+
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => $key->publicJwk());
+
+        // THEN
+        self::assertSame(RefusalReason::NoPublicForm, $refusal->reason);
+    }
+
+    /**
      * Splits the JWS of the vector into its signing input and the raw bytes of its signature.
      *
      * @return array{string, string}
@@ -562,6 +616,16 @@ final class KeyTest extends TestCase
         $member = RfcVectors::jwk('rfc7515-a2')[$name];
 
         return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
+    }
+
+    /**
+     * @return string a base64url member of the JWK of the vector, as it is written there
+     */
+    private static function writtenMember(string $vector, string $name): string
+    {
+        $member = RfcVectors::jwk($vector)[$name];
+
+        return \is_string($member) ? $member : '';
     }
 
     /**

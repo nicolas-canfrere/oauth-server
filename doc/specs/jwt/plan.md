@@ -894,7 +894,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   `make mutation` passe sans mutant sauté.
 
 ### T16 — Forme publique d'une clé
-- Status: todo
+- Status: done
 - Implements: INV-14, CON-07, DEC-18, SC-17
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`
 - Read first: `src/Core/Domain/Jwt/Key.php` ; spec INV-14, CON-07

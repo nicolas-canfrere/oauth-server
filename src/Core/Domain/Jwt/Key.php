@@ -31,17 +31,22 @@ final class Key
     private const array OPERATIONS = ['sign', 'verify'];
 
     /**
-     * @param array<string>|null $operations the `key_ops` of the JWK, or null when it has none
-     * @param bool               $private    true for an `oct` key, and for an asymmetric key whose JWK has `d`
-     * @param string             $secret     the `k` of an `oct` key, empty for an asymmetric key
+     * @param array<string>|null    $operations    the `key_ops` of the JWK, or null when it has none
+     * @param string|null           $kid           the `kid` of the JWK, or null when it has none
+     * @param bool                  $private       true for an `oct` key, and for an asymmetric key whose JWK has `d`
+     * @param string                $secret        the `k` of an `oct` key, empty for an asymmetric key
+     * @param array<string, string> $publicMembers the members of the public form that follow `kid`, as the JWK
+     *                                             writes them, empty for an `oct` key
      * @param \OpenSSLAsymmetricKey|null $publicKey  the public part of an asymmetric key, null for an `oct` key
      * @param \OpenSSLAsymmetricKey|null $privateKey the private part of an asymmetric key, null for a public key
      */
     private function __construct(
         private readonly Algorithm $algorithm,
         private readonly ?array $operations,
+        private readonly ?string $kid,
         private readonly bool $private,
         private readonly string $secret = '',
+        private readonly array $publicMembers = [],
         private readonly ?\OpenSSLAsymmetricKey $publicKey = null,
         private readonly ?\OpenSSLAsymmetricKey $privateKey = null,
     ) {}
@@ -61,6 +66,23 @@ final class Key
     public function algorithm(): Algorithm
     {
         return $this->algorithm;
+    }
+
+    /**
+     * The public form of an asymmetric key (INV-14, CON-07): JSON text without white space, members in this order.
+     */
+    public function publicJwk(): string
+    {
+        if ($this->publicMembers === []) {
+            throw new RefusalException(RefusalReason::NoPublicForm, 'A symmetric key has no public form.');
+        }
+
+        return json_encode([
+            'kty' => $this->algorithm->keyType(),
+            'alg' => $this->algorithm->value,
+            ...($this->kid === null ? [] : ['kid' => $this->kid]),
+            ...$this->publicMembers,
+        ], \JSON_THROW_ON_ERROR);
     }
 
     public function canSign(): bool
@@ -115,12 +137,12 @@ final class Key
     private static function fromOctJwk(Jwk $members, ?string $requested): self
     {
         $secret = $members->bytes('k');
-        [$algorithm, $operations] = self::declaredUsage($members, $requested, 'oct');
+        [$algorithm, $operations, $kid] = self::declaredUsage($members, $requested, 'oct');
         if (\strlen($secret) < self::MINIMUM_SECRET_LENGTH) {
             throw new RefusalException(RefusalReason::WeakKey, 'The key is too short.');
         }
 
-        return new self($algorithm, $operations, true, $secret);
+        return new self($algorithm, $operations, $kid, true, $secret);
     }
 
     private static function fromRsaJwk(Jwk $members, ?string $requested): self
@@ -135,7 +157,7 @@ final class Key
 
         $private = $members->has('d');
         self::checkRsaPrimes($members, $private);
-        [$algorithm, $operations] = self::declaredUsage($members, $requested, 'RSA');
+        [$algorithm, $operations, $kid] = self::declaredUsage($members, $requested, 'RSA');
         if (self::bitLength($public['n']) < self::MINIMUM_MODULUS_BITS) {
             throw new RefusalException(RefusalReason::WeakKey, 'The modulus of the key is too short.');
         }
@@ -146,7 +168,9 @@ final class Key
         // OpenSSL refuses no RSA key built from its members, even a wrong one: the signature checks it (INV-41).
         $privateKey = $private ? self::built(openssl_pkey_new(['rsa' => $components])) : null;
 
-        return new self($algorithm, $operations, $private, '', $publicKey, $privateKey);
+        $publicMembers = ['n' => $members->string('n'), 'e' => $members->string('e')];
+
+        return new self($algorithm, $operations, $kid, $private, '', $publicMembers, $publicKey, $privateKey);
     }
 
     /**
@@ -192,12 +216,14 @@ final class Key
         $x = self::coordinate($members, 'x');
         $y = self::coordinate($members, 'y');
         $d = $members->has('d') ? self::coordinate($members, 'd') : null;
-        [$algorithm, $operations] = self::declaredUsage($members, $requested, 'EC');
+        [$algorithm, $operations, $kid] = self::declaredUsage($members, $requested, 'EC');
         // Built from x and y even for a private key: OpenSSL accepts a d that does not match the point (DEC-19).
         $publicKey = self::built(openssl_pkey_new(['ec' => ['curve_name' => self::OPENSSL_CURVE, 'x' => $x, 'y' => $y]]));
         $privateKey = $d === null ? null : self::ecPrivateKey($publicKey, $d);
 
-        return new self($algorithm, $operations, $d !== null, '', $publicKey, $privateKey);
+        $publicMembers = ['crv' => self::CURVE, 'x' => $members->string('x'), 'y' => $members->string('y')];
+
+        return new self($algorithm, $operations, $kid, $d !== null, '', $publicMembers, $publicKey, $privateKey);
     }
 
     /**
@@ -241,17 +267,16 @@ final class Key
     /**
      * The checks shared by every key type: steps 3 (`key_ops`, `alg`, `kid`) to 7 of CON-04, with `oth` at step 4.
      *
-     * @return array{Algorithm, array<string>|null}
+     * @return array{Algorithm, array<string>|null, string|null}
      */
     private static function declaredUsage(Jwk $members, ?string $requested, string $type): array
     {
         $operations = self::operations($members);
         $declared = $members->optionalString('alg');
-        // Only checked for now (INV-04): the public form of the key is the first to need its value.
-        $members->optionalString('kid');
+        $kid = $members->optionalString('kid');
         self::checkUsage($members, $operations, $type);
 
-        return [self::bind($declared, $requested, $type), $operations];
+        return [self::bind($declared, $requested, $type), $operations, $kid];
     }
 
     /**
