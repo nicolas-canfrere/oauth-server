@@ -972,7 +972,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: `make console CMD="list app"` montre `app:jwt:sign`, les tests passent, et `make mutation` passe.
 
 ### T18 — Commande `app:jwt:verify`
-- Status: todo
+- Status: done
 - Implements: INV-15, INV-51, INV-52, INV-53, INV-55 (canal `app`), CON-02, CON-04 (`invalid_usage`), DEC-11,
   DEC-20, DEC-22, SC-18, SC-38, SC-39, SC-40, SC-41
 - Files: create `src/UserInterface/Cli/VerifyJwtConsoleCommand.php`,
