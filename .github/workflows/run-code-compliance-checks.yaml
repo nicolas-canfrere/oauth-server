@@ -23,7 +23,7 @@ jobs:
                     BUILDX_NO_DEFAULT_LOAD: true
                 uses: docker/build-push-action@v6
                 with:
-                    tags: app-name-placeholder:ci
+                    tags: oauth-server:ci
                     target: test
                     load: true
                     cache-from: type=gha

@@ -144,7 +144,3 @@ mutation: ## Run `make crap`, then mutation testing with Infection (100% MSI), f
 
 ##@ Quality gate
 ci: check-format static-code-analysis deptrac lint-container openapi-check openapi-lint mutation ## Run the whole quality gate
-
-##@ Bootstrap
-init: ## Name the app once, e.g. make init NAME=my-app
-	@bin/init-app "$(NAME)"
