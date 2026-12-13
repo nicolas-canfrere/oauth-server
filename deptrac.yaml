@@ -1,24 +1,69 @@
-# Architecture rules. The boilerplate only ships the readiness probe in src/Shared: replace this
-# file by the deptrac.yaml of your architecture variant (doc/architecture/README.md) when you add
-# your first business code.
+# Architecture rules: single domain, without bounded contexts (doc/architecture/single-domain.md).
 deptrac:
   paths:
     - src/
 
   exclude_files:
-    - src/Kernel.php
+    - '#^src/Kernel\.php$#'
 
   layers:
+    - name: Domain
+      collectors:
+        - type: classLike
+          value: '^App\\Core\\Domain\\'
+    - name: Application
+      collectors:
+        - type: classLike
+          value: '^App\\Core\\Application\\'
+    - name: Infrastructure
+      collectors:
+        - type: classLike
+          value: '^App\\Infrastructure\\'
+    - name: UserInterface
+      collectors:
+        - type: classLike
+          value: '^App\\UserInterface\\'
+
+    # Shared kernel and its two adapter sides.
     - name: Shared
       collectors:
         - type: classLike
-          value: ^App\\Shared\\
-
-    - name: Vendor
+          value: '^App\\Shared\\(?!Infrastructure\\|UserInterface\\)'
+    - name: Shared.Infrastructure
       collectors:
         - type: classLike
-          value: ^(OpenApi|Psr|Symfony)\\
+          value: '^App\\Shared\\Infrastructure\\'
+    - name: Shared.UserInterface
+      collectors:
+        - type: classLike
+          value: '^App\\Shared\\UserInterface\\'
+
+    # Vendors. `DomainVendor` lists the few libraries a Core may use: extend it on purpose.
+    - name: Psr
+      collectors:
+        - type: classLike
+          value: '^Psr\\'
+    - name: DomainVendor
+      collectors:
+        - type: classLike
+          value: '^Symfony\\Component\\Uid\\'
+    - name: Vendor
+      collectors:
+        - type: bool
+          must:
+            - type: classLike
+              value: '^(?!App\\)[^\\]+\\'
+          must_not:
+            - type: classLike
+              value: '^Psr\\'
+            - type: classLike
+              value: '^Symfony\\Component\\Uid\\'
 
   ruleset:
-    Shared:
-      - Vendor
+    Domain: [Shared, Psr, DomainVendor]
+    Application: [Domain, Shared, Psr, DomainVendor]
+    Infrastructure: [Application, Domain, Shared, Shared.Infrastructure, Psr, DomainVendor, Vendor]
+    UserInterface: [Application, Shared, Shared.UserInterface, Psr, DomainVendor, Vendor]
+    Shared: [Psr, DomainVendor]
+    Shared.Infrastructure: [Shared, Psr, DomainVendor, Vendor]
+    Shared.UserInterface: [Shared, Psr, DomainVendor, Vendor]

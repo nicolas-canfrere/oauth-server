@@ -1,8 +1,10 @@
 # AGENTS.md
 
-Symfony 7.4 backend, created from the Symfony boilerplate. Domain and scoping: [`README.md`](README.md).
+OAuth 2.1 and OpenID Connect authorization server, on Symfony 7.4. Domain and scoping: [`README.md`](README.md).
 How to work here (test-first workflow, test shape, quality gates, commits): [`CONTRIBUTING.md`](CONTRIBUTING.md),
 read it before writing code.
+
+Feature documents (brief, spec, plan, reviews) live in `doc/specs/<feature>/`, in French.
 
 Check `composer.json` before assuming a bundle is installed (Doctrine, Messenger, Security, Serializer): optional
 bricks and how to add them are in [`doc/modules/`](doc/modules/README.md).
@@ -16,12 +18,12 @@ bricks and how to add them are in [`doc/modules/`](doc/modules/README.md).
 ## Non-negotiable
 
 - **Hexagonal, enforced by Deptrac.** Layers `Core/Domain`, `Core/Application`, `Infrastructure`, `UserInterface`
-  (never `UI`); every class of `src/` belongs to one. Variant to follow: [`doc/architecture/`](doc/architecture/README.md).
+  (never `UI`); every class of `src/` belongs to one. Variant to follow: [single domain](doc/architecture/single-domain.md).
   - `Core` depends on neither `Infrastructure` nor `UserInterface`: it exposes ports that they implement or call.
   - `UserInterface` only reaches `Core/Application`, never the `Domain`.
-  - A bounded context reaches another one only through that context's `Core/Application/Published` (its Published
-    Language: queries, commands, views, events), from its own `Infrastructure`. `Published` holds only DTOs and
-    messages, never a `Domain` type: changing one breaks a contract, add a V2 instead.
+- **The protocol is written here, never installed.** No OAuth2, OpenID Connect, JWT, JWS, JWK or JOSE library, in `src/`
+  or in the tests, and none of the Symfony Security parts that handle OAuth2 or OpenID Connect tokens. Cryptography
+  (signatures, hashing, randomness) comes only from PHP, `ext-openssl` and `ext-sodium`: never write an algorithm.
 - **Test first, behaviour only.** No code in `src/` before a failing test; never mock a class of `src/`, never
   assert a call. A port's in-memory double and its real adapter pass the same abstract contract test (a double that
   only records its calls is exempt). Shape and doubles: [CONTRIBUTING › Tests](CONTRIBUTING.md#tests).

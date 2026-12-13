@@ -10,7 +10,7 @@ return App::config([
     'nelmio_api_doc' => [
         'documentation' => [
             'info' => [
-                'title' => 'App name placeholder',
+                'title' => 'Oauth server',
                 'version' => '1.0.0',
             ],
             'servers' => [

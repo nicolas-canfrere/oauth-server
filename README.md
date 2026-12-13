@@ -1,6 +1,8 @@
-# Application Symfony
+# oauth-server
 
-> **À remplir** : le domaine de l'app, en deux ou trois phrases (ce qu'elle fait, pour qui, ce qu'elle ne fait pas).
+Serveur d'autorisation OAuth 2.1 et OpenID Connect, écrit sans bibliothèque OAuth2 ni JWT pour apprendre les
+standards. Il suit le brouillon OAuth 2.1 et les RFC qui le complètent. C'est un projet d'apprentissage : il n'est
+pas prévu pour protéger de vraies applications.
 
 Symfony 7.4 LTS, PHP 8.5 sur FrankenPHP, outillage qualité (PHPStan max, PHP CS Fixer, Deptrac, PHPUnit, Infection),
 OpenAPI généré par NelmioApiDocBundle, CI GitHub Actions. Aucune cible de déploiement : l'image `prod` du `Dockerfile`
@@ -8,33 +10,18 @@ est prête à être buildée, chaque app ajoute son déploiement.
 
 ## Cadrage
 
-> **À remplir** au bootstrap.
-
 | Question | Réponse |
 |---|---|
-| Base de données | non / PostgreSQL |
-| API HTTP | oui / non |
+| Architecture | Un domaine, sans bounded context ([variante 1](doc/architecture/single-domain.md)) |
+| Base de données | PostgreSQL, ajoutée par la première étape qui enregistre des données |
+| API HTTP | oui |
 | Runtime PHP | FrankenPHP (sans worker mode) |
-| Déploiement | à définir |
+| Déploiement | aucun |
 
 ## Prérequis
 
 Docker avec Docker Compose et `make`. PHP et Composer ne sont **pas** nécessaires sur la machine : tout passe par
 des conteneurs.
-
-## Créer une app depuis le boilerplate
-
-1. Sur GitHub, bouton **« Use this template »** du dépôt `nicolas-canfrere/symfony-boilerplate`, nom en kebab-case.
-2. Cloner le nouveau dépôt, puis nommer l'app, une seule fois :
-
-   ```bash
-   make init NAME=<nom-de-l-app>
-   ```
-
-   `NAME` est en kebab-case : il sert de nom à l'image de CI et de titre OpenAPI.
-
-   `make init` remplace le nom partout, retire tout ce qui ne sert qu'au boilerplate (dont cette section), puis se
-   supprime. Relire `git diff` et commiter. Tant qu'il n'a pas tourné, la CI de pull request échoue.
 
 ## Démarrer
 
@@ -47,8 +34,7 @@ des conteneurs.
    make ci        # tout le gate qualité
    ```
 
-2. Choisir la variante d'architecture et remplacer `deptrac.yaml` : [doc/architecture](doc/architecture/README.md).
-3. Ajouter les briques nécessaires (base, Messenger, authentification…) : [doc/modules](doc/modules/README.md).
+2. Ajouter les briques nécessaires (base, Messenger, authentification…) : [doc/modules](doc/modules/README.md).
 
 ## Plusieurs piles en parallèle
 

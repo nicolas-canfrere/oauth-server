@@ -1,6 +1,6 @@
 openapi: 3.0.0
 info:
-  title: 'App name placeholder'
+  title: 'Oauth server'
   version: 1.0.0
 servers:
   -
