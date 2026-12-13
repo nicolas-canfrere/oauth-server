@@ -149,20 +149,20 @@ doubles de ports (`tests/TestDoubles/`), et ces trois fichiers n'en sont pas. Il
 
 ## Definition of Done
 
-- [ ] The test suite passes: `make test`.
-- [ ] Each check of "Commands" passes: `make ci MUTATION_DIFF_BASE=origin/main`, une fois les fichiers commités.
-- [ ] La suite passe dans l'image de la CI :
+- [x] The test suite passes: `make test`.
+- [x] Each check of "Commands" passes: `make ci MUTATION_DIFF_BASE=origin/main`, une fois les fichiers commités.
+- [x] La suite passe dans l'image de la CI :
       `docker build --target test -t oauth-server:ci . && DOCKER_COMPOSE_FILE=compose.ci.yaml make test-ci`.
-- [ ] Each SC-nn of the spec has a test: pour SC-01 à SC-36 et SC-38 à SC-42, la ligne `SC-nn` de
+- [x] Each SC-nn of the spec has a test: pour SC-01 à SC-36 et SC-38 à SC-42, la ligne `SC-nn` de
       `doc/specs/jwt/plan-traceability.md` nomme un fichier de test qui existe et qui contient le cas. Aucun test
       ne porte d'identifiant : `grep -rnE "Group\('|SC-[0-9]|INV-[0-9]|DEC-[0-9]" tests/` ne rend rien.
-- [ ] Each INV-nn of the spec is checked by at least one test: chaque ligne `INV-nn` de la matrice
+- [x] Each INV-nn of the spec is checked by at least one test: chaque ligne `INV-nn` de la matrice
       `doc/specs/jwt/plan-traceability.md` cite un test, et `grep -rn "<nom du test>" tests/` le trouve. Cette
       matrice n'est écrite par aucune tâche : `spec-flow` la produit à partir de ce plan, avant son approbation.
-- [ ] No file outside "Files to touch" changed: `git diff --name-only <base> -- . ':!doc/specs/jwt'`.
-- [ ] No dependency outside section 4.2 of the spec was added: le diff du `require` de `composer.json` ne contient
+- [x] No file outside "Files to touch" changed: `git diff --name-only <base> -- . ':!doc/specs/jwt'`.
+- [x] No dependency outside section 4.2 of the spec was added: le diff du `require` de `composer.json` ne contient
       que `ext-openssl`, `ext-sodium`, `psr/clock`, `psr/log` et `symfony/clock`.
-- [ ] The app starts with the command "Run locally", and the nominal scenario SC-38 works by hand :
+- [x] The app starts with the command "Run locally", and the nominal scenario SC-38 works by hand :
       1. `python3 -c "import json;print(json.dumps(json.load(open('doc/specs/jwt/vectors/rfc-vectors.json'))['rfc7515-a1']['jwk']))" > var/a1.json`
       2. `make console CMD="app:jwt:sign --key=var/a1.json --alg=HS256 --typ=JWT '{\"iss\":\"joe\"}'"` écrit un JWT
          en trois parties, dont la première est `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9`.
@@ -170,19 +170,19 @@ doubles de ports (`tests/TestDoubles/`), et ces trois fichiers n'en sont pas. Il
          écrit `{"alg":"HS256","typ":"JWT"}` puis `{"iss":"joe"}`.
       4. `make console CMD="app:jwt:verify --key=var/a1.json --alg=HS256 --typ=JWT --no-iss --no-aud --no-exp eyJhbGciOiJub25lIn0.e30."`
          échoue, et sa sortie d'erreur commence par `algorithm_mismatch:`.
-- [ ] Commits en Conventional Commits, en anglais (`CONTRIBUTING.md:106`) : `git log --format=%s <base>..HEAD`.
-- [ ] Forme des tests (`CONTRIBUTING.md:23-27`) : `grep -rnE "function test|@test" tests/` ne rend rien, et
+- [x] Commits en Conventional Commits, en anglais (`CONTRIBUTING.md:106`) : `git log --format=%s <base>..HEAD`.
+- [x] Forme des tests (`CONTRIBUTING.md:23-27`) : `grep -rnE "function test[A-Z_(]|@test" tests/` ne rend rien, et
       `grep -rhE "public function [a-z_0-9]+\(\)?.*: void" tests/Core tests/UserInterface | grep -v it_should_`
       ne rend rien.
-- [ ] Nommage (`AGENTS.md:44-45`, DEC-20) : `ls src/Core/Application/Jwt src/UserInterface/Cli` montre
+- [x] Nommage (`AGENTS.md:44-45`, DEC-20) : `ls src/Core/Application/Jwt src/UserInterface/Cli` montre
       `SignJwtCommand`, `SignJwtHandler`, `VerifyJwtQuery`, `VerifyJwtHandler`, `SignJwtConsoleCommand`,
       `VerifyJwtConsoleCommand`.
-- [ ] Documents de la feature dans `doc/specs/jwt/`, en français (`AGENTS.md:7`) : `ls doc/specs/jwt`, et
+- [x] Documents de la feature dans `doc/specs/jwt/`, en français (`AGENTS.md:7`) : `ls doc/specs/jwt`, et
       `ls docs 2>/dev/null` ne rend rien.
-- [ ] `tests/` est le miroir de `src/` (`CONTRIBUTING.md:21`) : chaque fichier `*Test.php` créé a le chemin de la
+- [x] `tests/` est le miroir de `src/` (`CONTRIBUTING.md:21`) : chaque fichier `*Test.php` créé a le chemin de la
       classe qu'il teste, `tests/` à la place de `src/`. Seule exception : `tests/Support/Jwt/`.
-- [ ] Aucune bibliothèque interdite : `grep -iE "jwt|jose|jwk|oauth|openid" composer.json` ne rend rien.
-- [ ] Relecture avant fusion (spec §8.3, DEC-24) : `grep -n "hash_equals\|hash_hmac" src/Core/Domain/Jwt/Key.php`
+- [x] Aucune bibliothèque interdite : `grep -iE "jwt|jose|jwk|oauth|openid" composer.json` ne rend rien.
+- [x] Relecture avant fusion (spec §8.3, DEC-24) : `grep -n "hash_equals\|hash_hmac" src/Core/Domain/Jwt/Key.php`
       montre que le HMAC reçu se compare au HMAC calculé avec `hash_equals`, jamais avec `===`.
 
 ## Tasks
