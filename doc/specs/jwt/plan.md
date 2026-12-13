@@ -1162,7 +1162,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   `grep -rn "openssl_pkey_new" tests/Core` ne rend rien.
 
 ### T21 — Aucun identifiant de la spec dans le code
-- Status: todo
+- Status: done
 - Implements: aucun identifiant nouveau. Deux décisions de Nicolas après le build.
   1. Les vecteurs sont un jeu de données des tests : le fichier `doc/specs/jwt/vectors/rfc-vectors.json` est
      déplacé vers `tests/Support/Jwt/rfc-vectors.json`. C'est déjà fait : `RfcVectors` lit le nouveau chemin, et

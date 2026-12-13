@@ -16,9 +16,9 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Verifies a JWT (CON-02). The command checks itself that the key, the type and the token are given, and that exactly
+ * Verifies a JWT. The command checks itself that the key, the type and the token are given, and that exactly
  * one of `--iss` and `--no-iss`, and exactly one of `--aud` and `--no-aud`, are given: Symfony Console declares them
- * optional, so that a missing one is refused with the reason `invalid_usage` (INV-53). The command has no clock: only
+ * optional, so that a missing one is refused with the reason `invalid_usage`. The command has no clock: only
  * the handler reads the current instant.
  */
 #[AsCommand(name: 'app:jwt:verify', description: 'Verifies a JWT with a JWK')]
@@ -72,7 +72,8 @@ final class VerifyJwtConsoleCommand extends Command
     }
 
     /**
-     * @return VerifyJwtQuery|null the query, or null when the command is not used as CON-02 says
+     * @return VerifyJwtQuery|null the query, or null when an input is missing, the leeway is not an integer, or an
+     *                            expectation and its dispensation are both given or both missing
      */
     private static function query(InputInterface $input): ?VerifyJwtQuery
     {
@@ -135,7 +136,7 @@ final class VerifyJwtConsoleCommand extends Command
     }
 
     /**
-     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output (INV-52).
+     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output.
      */
     private static function refuse(OutputInterface $output, string $reason, string $message): int
     {

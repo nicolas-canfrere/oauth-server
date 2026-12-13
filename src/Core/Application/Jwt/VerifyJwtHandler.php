@@ -12,12 +12,12 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
 /**
- * Verifies a JWT with the key and the expectations of the query, at the current instant of the clock (CON-03,
- * DEC-13). A refusal of the domain becomes a `JwtRefusedException` with the same reason and the same message: the
- * handler never lets a type of `Core/Domain` out.
+ * Verifies a JWT with the key and the expectations of the query, at the current instant of the clock. A
+ * refusal of the domain becomes a `JwtRefusedException` with the same reason and the same message: the handler never
+ * lets a type of `Core/Domain` out.
  *
  * Each refusal is a security event, logged once on the logger it receives, with its reason only: a refused token may
- * still be a real token, replayable elsewhere, so neither the token, the key nor a claim reaches the log (DEC-22).
+ * still be a real token, replayable elsewhere, so neither the token, the key nor a claim reaches the log.
  */
 final readonly class VerifyJwtHandler
 {

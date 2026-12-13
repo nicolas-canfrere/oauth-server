@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * What the caller expects of a JWT (INV-39). A null issuer or audience is the waiver of that check.
+ * What the caller expects of a JWT. A null issuer or audience is the waiver of that check.
  */
 final readonly class Expectations
 {

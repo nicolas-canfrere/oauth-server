@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * The two DER formats written by hand (DEC-19).
+ * The two DER formats written by hand.
  *
  * An ECDSA P-256 signature converts between the DER `SEQUENCE { INTEGER r, INTEGER s }` written by OpenSSL and the
  * 64-byte R‖S form of JWS (RFC 7518, section 3.4). The input always comes from `openssl_sign` or from a signature

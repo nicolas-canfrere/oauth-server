@@ -9,7 +9,7 @@ final class Json
     /**
      * Decodes the members of a JSON object, in array mode, or returns null when the text is not a JSON object in
      * UTF-8. The array mode decodes `{}` and `[]` alike: whether the text is an object is checked by `object()`.
-     * Of a duplicated name, `json_decode` keeps the last value (DEC-03).
+     * Of a duplicated name, `json_decode` keeps the last value.
      *
      * @return array<mixed>|null
      */

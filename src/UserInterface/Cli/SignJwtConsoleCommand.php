@@ -16,8 +16,8 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Signs a JWT (CON-01). The command checks itself that the key, the type and the claims are given: Symfony Console
- * declares them optional, so that a missing one is refused with the reason `invalid_usage` (INV-53).
+ * Signs a JWT. The command checks itself that the key, the type and the claims are given: Symfony Console
+ * declares them optional, so that a missing one is refused with the reason `invalid_usage`.
  */
 #[AsCommand(name: 'app:jwt:sign', description: 'Signs a JWT with a JWK')]
 final class SignJwtConsoleCommand extends Command
@@ -64,7 +64,7 @@ final class SignJwtConsoleCommand extends Command
     }
 
     /**
-     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output (INV-52).
+     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output.
      */
     private static function refuse(OutputInterface $output, string $reason, string $message): int
     {

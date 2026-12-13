@@ -5,8 +5,8 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * Typed reading of the members of a JWK (CON-05). A member that is missing or of the wrong type is a
- * `malformed_key` refusal; an unknown member is never read (INV-12).
+ * Typed reading of the members of a JWK. A member that is missing or of the wrong type is a `malformed_key` refusal;
+ * an unknown member is never read.
  */
 final readonly class Jwk
 {
@@ -22,7 +22,7 @@ final readonly class Jwk
             throw self::malformed('The key is not a JSON object.');
         }
 
-        // Only the first level becomes an array: a nested JSON object stays a \stdClass, never an array (INV-11).
+        // Only the first level becomes an array: a nested JSON object stays a \stdClass, never an array.
         return new self(get_object_vars($object));
     }
 

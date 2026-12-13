@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * A JWT that passed every check of CON-04: the decoded header and claims, as received.
+ * A JWT that passed every check of the verification: the decoded header and claims, as received.
  */
 final readonly class DecodedJwt
 {

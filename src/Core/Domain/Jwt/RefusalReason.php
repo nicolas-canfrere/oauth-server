@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * The closed list of refusal reasons (CON-04). `invalid_usage` belongs to the console commands, not to the domain.
+ * The closed list of refusal reasons. `invalid_usage` belongs to the console commands, not to the domain.
  */
 enum RefusalReason: string
 {

@@ -5,7 +5,8 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * A key bound to exactly one algorithm (INV-01), loaded from a JWK with the checks of CON-04 in their order.
+ * A key bound to exactly one algorithm, loaded from a JWK whose checks apply in a fixed order: the first one that fails
+ * gives the reason of the refusal.
  */
 final class Key
 {
@@ -17,7 +18,7 @@ final class Key
 
     private const int COORDINATE_LENGTH = 32;
 
-    // R then S, each on the length of a coordinate (INV-18).
+    // R then S, each on the length of a coordinate.
     private const int ECDSA_SIGNATURE_LENGTH = 2 * self::COORDINATE_LENGTH;
 
     private const int MINIMUM_MODULUS_BITS = 2048;
@@ -69,7 +70,7 @@ final class Key
     }
 
     /**
-     * The public form of an asymmetric key (INV-14, CON-07): JSON text without white space, members in this order.
+     * The public form of an asymmetric key: JSON text without white space, members in this order.
      */
     public function publicJwk(): string
     {
@@ -119,7 +120,7 @@ final class Key
         }
 
         if ($this->publicKey === null) {
-            // Constant-time comparison (RFC7518-3.2-2, DEC-24): never `===`.
+            // Constant-time comparison (RFC 7518, section 3.2): never `===`.
             return hash_equals($this->hmac($signingInput), $signature);
         }
 
@@ -159,7 +160,7 @@ final class Key
         // Built from n and e even for a private key: `openssl_verify` refuses a private RSA key built from its members.
         $pem = \sprintf("-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----", base64_encode(Der::rsaSubjectPublicKeyInfo($public['n'], $public['e'])));
         $publicKey = self::acceptedByOpenSsl(openssl_pkey_get_public($pem));
-        // OpenSSL refuses no RSA key built from its members, even a wrong one: the signature checks it (INV-41).
+        // OpenSSL refuses no RSA key built from its members, even a wrong one: the signature checks it.
         $privateKey = $private ? self::acceptedByOpenSsl(openssl_pkey_new(['rsa' => $components])) : null;
 
         $publicMembers = ['n' => $jwk->string('n'), 'e' => $jwk->string('e')];
@@ -168,7 +169,7 @@ final class Key
     }
 
     /**
-     * The prime factors and their exponents come all together, and only with `d` (INV-10).
+     * The prime factors and their exponents come all together, and only with `d`.
      */
     private static function checkRsaPrimes(Jwk $jwk, bool $private): void
     {
@@ -179,7 +180,7 @@ final class Key
     }
 
     /**
-     * An RSA integer is written in the fewest bytes: a leading zero byte is refused (INV-05).
+     * An RSA integer is written in the fewest bytes: a leading zero byte is refused.
      */
     private static function rsaInteger(Jwk $jwk, string $name): string
     {
@@ -206,13 +207,13 @@ final class Key
             throw new RefusalException(RefusalReason::UnsupportedKey, 'The curve of the key is not supported.');
         }
 
-        // Only refuses a `crv` that is absent or not a string (CON-04, step 3).
+        // Only refuses a `crv` that is absent or not a string: a string other than `P-256` is refused above.
         $jwk->string('crv');
         $x = self::coordinate($jwk, 'x');
         $y = self::coordinate($jwk, 'y');
         $d = $jwk->has('d') ? self::coordinate($jwk, 'd') : null;
         [$algorithm, $operations, $kid] = self::declaredUsage($jwk, $requested, 'EC');
-        // Built from x and y even for a private key: OpenSSL accepts a d that does not match the point (DEC-19).
+        // Built from x and y even for a private key: OpenSSL accepts a d that does not match the point.
         $publicKey = self::ecKey(['x' => $x, 'y' => $y]);
         $privateKey = $d === null ? null : self::ecPrivateKey($publicKey, $d);
 
@@ -222,7 +223,7 @@ final class Key
     }
 
     /**
-     * Refuses a `d` whose public point is not the one of `x` and `y` (INV-09).
+     * Refuses a `d` whose public point is not the one of `x` and `y`.
      */
     private static function ecPrivateKey(\OpenSSLAsymmetricKey $publicKey, string $d): \OpenSSLAsymmetricKey
     {
@@ -268,7 +269,8 @@ final class Key
     }
 
     /**
-     * The checks shared by every key type: steps 3 (`key_ops`, `alg`, `kid`) to 7 of CON-04, with `oth` at step 4.
+     * The checks shared by every key type, in this order: `key_ops`, `alg` and `kid` are well formed, then `oth`, `use`
+     * and `key_ops` are supported, then the algorithm is given, supported and bound to the key type.
      *
      * @return array{Algorithm, array<string>|null, string|null}
      */
@@ -335,7 +337,7 @@ final class Key
     }
 
     /**
-     * An asymmetric signature is verified with the public key before it is returned (INV-41, DEC-27): a failure of
+     * An asymmetric signature is verified with the public key before it is returned: a failure of
      * `openssl_sign` and a signature that does not verify are the same refusal, the first one being unreachable alone.
      */
     private function signedWithOpenSsl(string $signingInput, \OpenSSLAsymmetricKey $privateKey): string
@@ -349,7 +351,7 @@ final class Key
     }
 
     /**
-     * Any other result of `openssl_verify` than 1, an error included, is a mismatch (CON-04). Unlike `verify`, it
+     * Any other result of `openssl_verify` than 1, an error included, is a mismatch. Unlike `verify`, it
      * ignores `key_ops`: the check of a signature just produced is not a use of the key.
      */
     private function verifiedWithOpenSsl(string $signingInput, string $signature): bool
@@ -358,7 +360,7 @@ final class Key
     }
 
     /**
-     * The signature of JWS from the one that `openssl_sign` writes: R‖S rather than DER for `ES256` (INV-18).
+     * The signature of JWS from the one that `openssl_sign` writes: R‖S rather than DER for `ES256`.
      */
     private function jwsSignature(string $openSslSignature): string
     {
@@ -367,7 +369,7 @@ final class Key
 
     /**
      * The signature that `openssl_verify` reads from the one of JWS, or null for an `ES256` signature that is not
-     * 64 bytes long. The length is checked before the conversion (INV-28): `Der::integer()` would drop a leading
+     * 64 bytes long. The length is checked before the conversion: `Der::integer()` would drop a leading
      * zero byte of S in a longer signature, which could then verify.
      */
     private function openSslSignature(string $jwsSignature): ?string

@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace App\Core\Domain\Jwt;
 
 /**
- * A JWS whose signature was verified (INV-27): the decoded header and payload, as received.
+ * A JWS whose signature was verified: the decoded header and payload, as received.
  */
 final readonly class DecodedJws
 {

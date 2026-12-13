@@ -17,9 +17,10 @@ final class Jws
     }
 
     /**
-     * Steps 3 to 7 of CON-04: the token is three parts of strict base64url, its header is a JSON object in UTF-8
-     * with a string `alg` and no `crit`, its `alg` is the algorithm of the key, and its signature matches the
-     * signing input as received. No other header parameter is read: the key never comes from the token.
+     * Verifies, in this order, that the token is three parts of strict base64url, its header is a JSON object in UTF-8
+     * with a string `alg`, a string `kid` when it has one and no `crit`, its `alg` is the algorithm of the key, and
+     * its signature matches the signing input as received. No other header parameter is read: the key never comes
+     * from the token.
      */
     public static function verify(string $token, Key $key): DecodedJws
     {
@@ -39,7 +40,8 @@ final class Jws
     }
 
     /**
-     * Steps 4 to 6 of CON-04: reads the header, and checks it before the signature.
+     * Reads the header, and checks it before the signature: a JSON object in UTF-8 with a string `alg`, a string
+     * `kid` when it has one and no `crit`, whose `alg` is the algorithm of the key.
      *
      * @return array<mixed>
      */
