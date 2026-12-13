@@ -1,9 +1,9 @@
 ---
 feature: jwt
 status: approved
-state: in-progress
+state: done
 created: 2026-12-13
-completed: none
+completed: 2026-12-13
 brief: doc/specs/jwt/brief.md
 ticket: none
 services: oauth-server
@@ -64,7 +64,7 @@ mêmes cas d'usage depuis `Core/Application`.
 | instant courant | L'heure Unix, en secondes entières, lue sur l'horloge au moment de la vérification | new |
 | refus | Échec d'un chargement de clé, d'une signature ou d'une vérification. Il porte un motif | new |
 | motif | Code stable, en minuscules, qui nomme la cause d'un refus (contrat CON-04) | new |
-| vecteur | Un exemple chiffré d'une RFC : une JWK et un JWS, dans `tests/Support/Jwt/rfc-vectors.json` | Fichier existant, lu par les tests |
+| vecteur | Un exemple chiffré d'une RFC : une JWK et un JWS, dans `tests/Support/Jwt/rfc-vectors.json` | Fichier créé par cette feature, lu par les tests |
 
 ## 3. Invariants
 
@@ -170,7 +170,10 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
   produire un en-tête que celui-ci refuse d'écrire.
 - **Objet JSON** : `json_decode` en mode tableau rend le même tableau vide pour `{}` et `[]`. Constaté en PHP
   8.5.13 : sans le mode tableau, `{}` rend un `stdClass` et `[]` un tableau. « Est un objet JSON » se contrôle sur
-  cette forme. En mode tableau, un nom de membre comme `"0"` devient une clé entière.
+  cette forme. En mode tableau, un nom de membre comme `"0"` devient une clé entière. Sans le mode tableau,
+  `json_decode` rend `null` pour un objet dont un nom de membre commence par le caractère U+0000 (« The decoded
+  property name is invalid ») : un tel texte ne compte pas comme un objet JSON, pour une JWK, un en-tête ou des
+  claims (DEC-28).
 - **Gates** (`AGENTS.md:30`) : 100 % de couverture des instructions, CRAP < 9 (indice qui croise la
   complexité d'une méthode et sa couverture), 100 % de MSI (part des mutants que les tests tuent), PHPStan `max`,
   sans exclusion.
@@ -462,7 +465,10 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
   clé à partir de ses composants au lieu d'en générer une. Il refuse une clé RSA sans `d`. Il accepte une clé RSA
   privée avec `n`, `e`, `d` seuls, une clé EC publique et une clé EC privée ; il refuse un point hors de la courbe,
   mais accepte un `d` qui ne correspond pas au point : le domaine fait ce contrôle lui-même (INV-09), en comparant
-  `x` et `y` à ceux qu'`openssl_pkey_get_details` rend pour une clé construite avec `d` seul. Un
+  le PEM public qu'`openssl_pkey_get_details` rend pour une clé construite avec `d` seul à celui de la clé
+  construite avec `x` et `y`. Il ne compare pas les octets `x` et `y` du tableau `ec` : OpenSSL y retire les
+  octets nuls de tête, ce qui refuserait environ une clé valide sur 128. La clé privée gardée est celle construite
+  avec `d` seul, une fois ce contrôle passé. Un
   `SubjectPublicKeyInfo` assemblé à la main est accepté par `openssl_pkey_get_public`. DER est un format, pas un
   algorithme.
 - ADR: none
@@ -546,6 +552,56 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 - ADR: none
 - Supersedes: none
 
+#### DEC-28 — Un nom de membre qui commence par U+0000 fait refuser tout le texte
+- Choice: un texte JSON dont un nom de membre commence par U+0000 ne compte pas comme un objet JSON. Une JWK est
+  refusée avec `malformed_key`, un en-tête avec `malformed_token`, des claims avec `invalid_claims` ou
+  `malformed_claims`. La règle « un membre inconnu est ignoré » (INV-12, INV-29, INV-32) ne s'applique qu'à un
+  texte que `json_decode` accepte.
+- Rejected alternatives: décoder en mode tableau, qui accepte ce nom ; écrire un analyseur JSON.
+- Reason: constaté au contrôle de dérive, en PHP 8.5.13. Le mode tableau confond un objet JSON et un tableau JSON
+  (§4.1), ce qui a laissé passer `"key_ops":{"0":"sign"}` pendant le build. Refuser est le comportement le plus
+  strict, et aucun émetteur légitime n'écrit un tel nom. Aucun scénario ne l'épingle : le comportement est celui de
+  `json_decode`, pas un code de la feature.
+- ADR: none
+- Supersedes: none
+
+#### DEC-29 — Une option donnée sans valeur compte comme absente
+- Choice: les options à valeur des deux commandes sont déclarées `VALUE_OPTIONAL`. `--typ` seul, `--key` seul ou
+  `--iss` seul valent l'option absente, donc `invalid_usage` quand l'option est obligatoire. `--alg` seul vaut
+  `--alg` absent, et `--leeway` seul la tolérance par défaut.
+- Rejected alternatives: `VALUE_REQUIRED`, avec lequel Symfony Console lève sa propre erreur avant la commande, sans
+  motif en tête de la sortie d'erreur (INV-52).
+- Reason: constaté au contrôle de dérive. La valeur séparée par une espace (`--key k.json`) reste lue dans les deux
+  cas.
+- ADR: none
+- Supersedes: none
+
+#### DEC-30 — La forme publique s'écrit avec `json_encode` sans option
+- Choice: le texte de la forme publique (CON-07) est celui de `json_encode` sans option. Un `kid` qui contient `/`
+  ou un caractère hors ASCII s'y écrit avec un échappement, pas tel que la JWK lue l'écrivait.
+- Rejected alternatives: `JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE`, pour rendre le `kid` tel quel.
+- Reason: constaté au contrôle de dérive. Les deux textes désignent la même chaîne pour tout lecteur JSON, et `n`,
+  `e`, `x`, `y` sont du base64url, sans caractère à échapper. Un seul réglage à connaître : celui par défaut.
+- ADR: none
+- Supersedes: none
+
+#### DEC-31 — `key_ops` donné comme un objet JSON est refusé
+- Choice: SC-14 gagne deux lignes : `key_ops` qui vaut l'objet `{"a":"sign"}`, puis `{"0":"sign"}`, est refusé avec
+  `malformed_key`. INV-11 ne change pas : il dit déjà « un tableau de chaînes ».
+- Rejected alternatives: laisser ces cas aux seuls tests.
+- Reason: constaté pendant le build. Une première écriture, sur le mode tableau de `json_decode`, acceptait ces
+  deux formes et rendait une clé qui pouvait signer. La JWK se lit donc sans le mode tableau (§4.1).
+- ADR: none
+- Supersedes: none
+
+#### DEC-32 — Les vecteurs sont un jeu de données des tests
+- Choice: le fichier des vecteurs est `tests/Support/Jwt/rfc-vectors.json`, à côté de la classe de test qui le lit.
+- Rejected alternatives: `doc/specs/jwt/vectors/`, son premier emplacement.
+- Reason: décision de Nicolas après le build. Seuls les tests lisent ce fichier. Placé sous `doc/`, il manquait
+  dans l'image de la CI, qui ne copie pas `doc/`, et demandait une ligne `COPY` de plus dans le `Dockerfile`.
+- ADR: none
+- Supersedes: none
+
 ## 5. Contracts
 
 ### 5.1 Synchronous APIs
@@ -564,8 +620,9 @@ bin/console app:jwt:sign --key=<fichier> [--alg=<algorithme>] --typ=<type> <clai
 | `claims` | oui | Argument : le texte JSON des claims (CON-06) |
 
 - L'argument et les options obligatoires sont déclarés facultatifs à Symfony Console, et c'est la commande qui
-  contrôle leur présence (INV-53). Une option donnée avec une valeur vide compte comme donnée : sa valeur passe telle
-  quelle au cas d'usage. Une option inconnue ou un argument en trop sont rejetés par Symfony Console, hors de ce
+  contrôle leur présence (INV-53). Une option donnée avec une valeur vide (`--typ=`) compte comme donnée : sa
+  valeur passe telle quelle au cas d'usage. Une option donnée sans valeur (`--typ` seul) compte comme absente
+  (DEC-29). Une option inconnue ou un argument en trop sont rejetés par Symfony Console, hors de ce
   contrat.
 - Succès : INV-50.
 - Refus : INV-52, avec un motif de clé, de signature ou `invalid_usage` (CON-04).
@@ -687,7 +744,9 @@ Version : 1.
 Opération du domaine, sur une clé chargée. Elle n'a ni handler ni commande.
 
 - Entrée : aucune.
-- Sortie : le texte JSON de l'INV-14, sans espace, les membres dans l'ordre de l'INV-14.
+- Sortie : le texte JSON de l'INV-14, sans espace, les membres dans l'ordre de l'INV-14. C'est le texte que rend
+  `json_encode` sans option : dans un `kid`, `/` s'écrit `\/` et un caractère hors ASCII s'écrit `\uXXXX`
+  (DEC-30).
 - Refus : `no_public_form` pour une clé `oct`.
 - Version : 1.
 
@@ -1103,6 +1162,8 @@ Scenario Outline: Usage déclaré
     | key_ops vaut ["sign","sign"]        | refus malformed_key    |
     | key_ops vaut "sign"                 | refus malformed_key    |
     | key_ops vaut [1]                    | refus malformed_key    |
+    | key_ops vaut {"a":"sign"}           | refus malformed_key    |
+    | key_ops vaut {"0":"sign"}           | refus malformed_key    |
     | use vaut "enc" et key_ops vaut [1]  | refus malformed_key    |
     | oth vaut [] et crv vaut "P-384"     | la clé est liée        |
 ```
