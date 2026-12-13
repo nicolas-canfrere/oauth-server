@@ -224,6 +224,34 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame('algorithm_mismatch', $refusal->reason);
     }
 
+    #[Test]
+    public function it_should_refuse_an_alg_none_token_facing_a_public_rsa_key(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+        $token = TokenForge::fromParts(RfcVectors::b64('{"alg":"none","typ":"JWT"}'), RfcVectors::b64('{"iss":"joe"}'), '');
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::rsaQuery($token)));
+
+        // THEN
+        self::assertSame('algorithm_mismatch', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_refuse_an_hs256_token_whose_secret_is_the_pem_of_the_public_rsa_key(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+        $token = TokenForge::hs256WithSecret(RfcVectors::rsaPublicPem('rfc7515-a2'), self::HEADER, '{}');
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::rsaQuery($token)));
+
+        // THEN
+        self::assertSame('algorithm_mismatch', $refusal->reason);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */
@@ -885,6 +913,14 @@ final class VerifyJwtHandlerTest extends TestCase
     private static function query(string $token, ?string $jwk = null, string $type = 'JWT', ?string $issuer = null, ?string $audience = null): VerifyJwtQuery
     {
         return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', $type, $issuer, $audience, false);
+    }
+
+    /**
+     * Verifies with the public key of the vector rfc7515-a2, bound to RS256.
+     */
+    private static function rsaQuery(string $token): VerifyJwtQuery
+    {
+        return new VerifyJwtQuery($token, RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256', 'JWT', null, null, false);
     }
 
     /**

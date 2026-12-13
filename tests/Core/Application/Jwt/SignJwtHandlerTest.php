@@ -159,6 +159,7 @@ final class SignJwtHandlerTest extends TestCase
         yield 'verify-only key' => [new SignJwtCommand($verifyOnly, 'HS256', 'JWT', '{}'), 'key_cannot_sign'];
         yield 'verify-only key before the type and the claims' => [new SignJwtCommand($verifyOnly, 'HS256', '', '[]'), 'key_cannot_sign'];
         yield 'public EC key' => [new SignJwtCommand(RfcVectors::jwkJson('rfc7515-a3', remove: ['d']), 'ES256', 'JWT', '{}'), 'key_cannot_sign'];
+        yield 'public RSA key' => [new SignJwtCommand(RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256', 'JWT', '{}'), 'key_cannot_sign'];
         yield 'type before the claims' => [self::command('', '[]'), 'invalid_type'];
         yield 'loading refusal' => [new SignJwtCommand(RfcVectors::jwkJson('rfc7515-a1'), null, 'JWT', '{}'), 'algorithm_required'];
     }

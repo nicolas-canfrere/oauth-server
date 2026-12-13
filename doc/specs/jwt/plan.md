@@ -727,7 +727,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: SC-12 passe en entier, aucune méthode de `Key` n'a un CRAP ≥ 9, et `make mutation` passe.
 
 ### T13 — Chargement d'une clé `RSA`
-- Status: todo
+- Status: done
 - Implements: INV-02, INV-04, INV-05, INV-07, INV-10, INV-13, INV-26, CON-04 (« Charger une clé »), CON-05,
   DEC-19, SC-07, SC-08, SC-10, SC-11, SC-13, SC-16
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `src/Core/Domain/Jwt/Der.php`,
@@ -761,7 +761,8 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
     `key_cannot_sign`.
   - Garde, dans `tests/Core/Domain/Jwt/KeyTest.php` : la JWK `rfc7515-a2` chargée avec `RS256`, puis
     `sign('x')` → `\LogicException` ; sa forme publique, puis `verify('x', hash_hmac('sha256', 'x', '', true))` →
-    `\LogicException`. Ces deux tests passent avant le code : la garde de T12 les couvre. T14 les remplace.
+    `\LogicException`. Avant le code, le chargement échoue avec `unsupported_key` ; une fois la clé `RSA`
+    chargée, la garde de T12 les fait passer sans autre code. T14 les remplace.
 - Steps:
   1. Aides des tests. Dans `RfcVectors` : `rsaPrivateKey(string $vector): \OpenSSLAsymmetricKey`, construite
      avec `openssl_pkey_new(['rsa' => ['n' => …, 'e' => …, 'd' => …, 'p' => …, 'q' => …, 'dmp1' => dp, 'dmq1' => dq, 'iqmp' => qi]])`
@@ -779,17 +780,11 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
      manque ou n'est pas du base64url strict, si un entier présent parmi `n`, `e`, `d`, `p`, `q`, `dp`, `dq`,
      `qi` commence par un octet nul, si une partie seulement de `p`, `q`, `dp`, `dq`, `qi` est présente, ou si
      l'un d'eux est présent sans `d` ; étape 4, `unsupported_key` si `oth` est présent ; étape 8, `weak_key` si
-     `n` fait moins de 2 048 bits ; étape 9, `invalid_key`. La clé est privée si `d` est présent. Constaté en
-     PHP 8.5.13 avec OpenSSL 3.5.7 :
-     - clé publique : `openssl_pkey_get_public` du PEM (`-----BEGIN PUBLIC KEY-----`) qui enveloppe
-       `Der::rsaSubjectPublicKeyInfo`. Construis-la toujours, même pour une clé privée : `openssl_verify`
-       refuse, avec un avertissement PHP, une clé privée RSA construite par composants. Comme pour `EC`, ne
-       garde aucune clé OpenSSL dans `Key` en T13 : ne retiens que « la clé est privée ». T14 garde les clés
-       quand `sign` et `verify` les lisent.
-     - clé privée : `openssl_pkey_new(['rsa' => […]])` avec `n`, `e`, `d`, et `p`, `q`, `dmp1`, `dmq1`, `iqmp`
-       quand la JWK porte `p`, `q`, `dp`, `dq`, `qi`.
-     - OpenSSL ne refuse aucune de ces clés RSA, même avec un `d` ou un `e` faux : le `false` d'OpenSSL passe
-       par l'endroit unique écrit pour `EC`, sans nouvelle branche.
+     `n` fait moins de 2 048 bits ; étape 9, `invalid_key`. La clé est privée si `d` est présent.
+     Ne construis aucune clé OpenSSL en T13 : OpenSSL ne refuse aucune clé RSA (constaté avec `e` à 0 ou 1, un
+     `n` pair, un `d` faux), donc l'étape 9 ne peut rien refuser ici, et un appel dont rien ne lit le résultat
+     laisse des mutants équivalents. T13 s'arrête aux contrôles des membres, à `weak_key` et à « la clé est
+     privée ». `Der::rsaSubjectPublicKeyInfo` est écrit et testé ici par `DerTest` ; T14 l'utilise.
      `sign` et `verify` pour `RS256` arrivent avec T14 : n'écris ici aucune branche pour eux.
      La garde écrite en T12 couvre déjà une clé `RSA` : `Key::sign()` et `Key::verify()` lèvent
      `\LogicException('Not implemented.')` pour toute clé dont l'algorithme n'est pas `HS256`. Ne la change pas.
@@ -831,8 +826,20 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   3. `Key::sign()` et `Key::verify()` lèvent `\LogicException('Not implemented.')` pour toute clé qui n'est pas
      `HS256` (garde de T12). Écris `RS256` : la garde ne vaut plus que pour `ES256`. Retire de `KeyTest.php` les
      deux tests de la garde qui utilisent `rfc7515-a2` ; ceux de `rfc7515-a3` restent jusqu'à T15.
-     `Key::fromJwk` construit déjà la clé publique et la clé privée OpenSSL d'une JWK `RSA` sans les garder :
-     garde-les maintenant dans `Key`, `sign` et `verify` les lisent. Ne garde pas encore celles d'une JWK `EC`
+     `Key::fromJwk` ne construit pas encore les clés OpenSSL d'une JWK `RSA` : construis-les maintenant au
+     chargement et garde-les dans `Key`, `sign` et `verify` les lisent. Constaté en PHP 8.5.13 avec OpenSSL
+     3.5.7 :
+     - clé publique : `openssl_pkey_get_public` du PEM (`-----BEGIN PUBLIC KEY-----`) qui enveloppe
+       `Der::rsaSubjectPublicKeyInfo`. Construis-la toujours, même pour une clé privée : `openssl_verify`
+       refuse, avec un avertissement PHP, une clé privée RSA construite par composants. Comme pour `EC`, ne
+       garde aucune clé OpenSSL dans `Key` en T13 : ne retiens que « la clé est privée ». T14 garde les clés
+       quand `sign` et `verify` les lisent.
+     - clé privée : `openssl_pkey_new(['rsa' => […]])` avec `n`, `e`, `d`, et `p`, `q`, `dmp1`, `dmq1`, `iqmp`
+       quand la JWK porte `p`, `q`, `dp`, `dq`, `qi`.
+     - OpenSSL ne refuse aucune de ces clés RSA, même avec un `d` ou un `e` faux : le `false` d'OpenSSL passe
+       par l'endroit unique écrit pour `EC`, sans nouvelle branche.
+     - OpenSSL lit un PEM dont le base64 tient sur une seule ligne (constaté avec 392 caractères) : écris-le
+       avec `base64_encode`, sans `chunk_split`, pour ne laisser aucune largeur de ligne que rien ne teste. Ne garde pas encore celles d'une JWK `EC`
      (T15). Dans `Key` : `sign` en `RS256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, puis
      vérifie la signature produite avec la clé publique (INV-41). Une seule instruction refuse avec
      `invalid_key` : quand `openssl_sign` rend `false` ou que cette vérification ne rend pas 1. N'écris pas de

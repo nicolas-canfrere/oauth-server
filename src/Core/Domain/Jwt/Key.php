@@ -17,6 +17,13 @@ final class Key
 
     private const int COORDINATE_LENGTH = 32;
 
+    private const int MINIMUM_MODULUS_BITS = 2048;
+
+    // The members of an RSA JWK that come all together or not at all.
+    private const array RSA_PRIME_MEMBERS = ['p', 'q', 'dp', 'dq', 'qi'];
+
+    private const array RSA_PRIVATE_MEMBERS = ['d', ...self::RSA_PRIME_MEMBERS];
+
     private const array OPERATIONS = ['sign', 'verify'];
 
     /**
@@ -37,6 +44,7 @@ final class Key
 
         return match ($members->string('kty')) {
             'oct' => self::fromOctJwk($members, $algorithm),
+            'RSA' => self::fromRsaJwk($members, $algorithm),
             'EC' => self::fromEcJwk($members, $algorithm),
             default => throw new RefusalException(RefusalReason::UnsupportedKey, 'The key type is not supported.'),
         };
@@ -92,6 +100,57 @@ final class Key
         }
 
         return new self($algorithm, $operations, true, $secret);
+    }
+
+    private static function fromRsaJwk(Jwk $members, ?string $requested): self
+    {
+        $modulus = self::rsaInteger($members, 'n');
+        self::rsaInteger($members, 'e');
+        foreach (array_filter(self::RSA_PRIVATE_MEMBERS, $members->has(...)) as $member) {
+            self::rsaInteger($members, $member);
+        }
+
+        $private = $members->has('d');
+        self::checkRsaPrimes($members, $private);
+        [$algorithm, $operations] = self::declaredUsage($members, $requested, 'RSA');
+        if (self::bitLength($modulus) < self::MINIMUM_MODULUS_BITS) {
+            throw new RefusalException(RefusalReason::WeakKey, 'The modulus of the key is too short.');
+        }
+
+        // No OpenSSL key yet: OpenSSL refuses no RSA key built from its members, so nothing reaches `invalid_key` here.
+        return new self($algorithm, $operations, $private);
+    }
+
+    /**
+     * The prime factors and their exponents come all together, and only with `d` (INV-10).
+     */
+    private static function checkRsaPrimes(Jwk $members, bool $private): void
+    {
+        $present = \count(array_filter(self::RSA_PRIME_MEMBERS, $members->has(...)));
+        if ($present > 0 && ($present < \count(self::RSA_PRIME_MEMBERS) || !$private)) {
+            throw new RefusalException(RefusalReason::MalformedKey, 'The private members of the key are incomplete.');
+        }
+    }
+
+    /**
+     * An RSA integer is written in the fewest bytes: a leading zero byte is refused (INV-05).
+     */
+    private static function rsaInteger(Jwk $members, string $name): string
+    {
+        $bytes = $members->bytes($name);
+        if (str_starts_with($bytes, "\x00")) {
+            throw new RefusalException(RefusalReason::MalformedKey, 'An integer of the key starts with a zero byte.');
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * The integer has no leading zero byte: only its first byte may have unused high bits.
+     */
+    private static function bitLength(string $integer): int
+    {
+        return 8 * \strlen($integer) - 8 + \strlen(decbin(\ord($integer[0] ?? "\x00")));
     }
 
     private static function fromEcJwk(Jwk $members, ?string $requested): self
@@ -152,7 +211,7 @@ final class Key
     }
 
     /**
-     * The checks shared by every key type: steps 3 (`key_ops`, `alg`, `kid`) to 7 of CON-04.
+     * The checks shared by every key type: steps 3 (`key_ops`, `alg`, `kid`) to 7 of CON-04, with `oth` at step 4.
      *
      * @return array{Algorithm, array<string>|null}
      */
@@ -162,7 +221,7 @@ final class Key
         $declared = $members->optionalString('alg');
         // Only checked for now (INV-04): the public form of the key is the first to need its value.
         $members->optionalString('kid');
-        self::checkUsage($members, $operations);
+        self::checkUsage($members, $operations, $type);
 
         return [self::bind($declared, $requested, $type), $operations];
     }
@@ -188,8 +247,12 @@ final class Key
     /**
      * @param array<string>|null $operations
      */
-    private static function checkUsage(Jwk $members, ?array $operations): void
+    private static function checkUsage(Jwk $members, ?array $operations, string $type): void
     {
+        if ($type === 'RSA' && $members->has('oth')) {
+            throw new RefusalException(RefusalReason::UnsupportedKey, 'Keys of more than two primes are not supported.');
+        }
+
         if ($members->has('use') && $members->value('use') !== 'sig') {
             throw new RefusalException(RefusalReason::UnsupportedKey, 'The key is not meant for signatures.');
         }

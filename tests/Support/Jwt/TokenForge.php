@@ -14,8 +14,16 @@ final class TokenForge
      */
     public static function hs256(string $vector, string $headerJson, string $payload): string
     {
+        return self::hs256WithSecret(self::secret($vector), $headerJson, $payload);
+    }
+
+    /**
+     * Signs the header and the payload with the HMAC SHA-256 of any secret, such as the PEM of a public key.
+     */
+    public static function hs256WithSecret(string $secret, string $headerJson, string $payload): string
+    {
         $signingInput = RfcVectors::b64($headerJson) . '.' . RfcVectors::b64($payload);
-        $signature = hash_hmac('sha256', $signingInput, self::secret($vector), true);
+        $signature = hash_hmac('sha256', $signingInput, $secret, true);
 
         return $signingInput . '.' . RfcVectors::b64($signature);
     }

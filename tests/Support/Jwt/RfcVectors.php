@@ -11,6 +11,20 @@ final class RfcVectors
 {
     private const string FILE = __DIR__ . '/../../../doc/specs/jwt/vectors/rfc-vectors.json';
 
+    private const array PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi'];
+
+    // The name OpenSSL gives to each member of an RSA JWK.
+    private const array OPENSSL_RSA_COMPONENTS = [
+        'n' => 'n',
+        'e' => 'e',
+        'd' => 'd',
+        'p' => 'p',
+        'q' => 'q',
+        'dp' => 'dmp1',
+        'dq' => 'dmq1',
+        'qi' => 'iqmp',
+    ];
+
     /**
      * @return array<string, mixed>
      */
@@ -39,6 +53,40 @@ final class RfcVectors
         return json_encode([...$jwk, ...$set], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_SLASHES);
     }
 
+    /**
+     * Writes the JWK of the vector as JSON text without its private members.
+     */
+    public static function publicJwkJson(string $vector): string
+    {
+        return self::jwkJson($vector, remove: self::PRIVATE_MEMBERS);
+    }
+
+    /**
+     * Builds the private RSA key of the vector from its members, without generating any key.
+     */
+    public static function rsaPrivateKey(string $vector): \OpenSSLAsymmetricKey
+    {
+        $components = [];
+        foreach (self::OPENSSL_RSA_COMPONENTS as $member => $component) {
+            $components[$component] = self::bytes($vector, $member);
+        }
+
+        return openssl_pkey_new(['rsa' => $components]) ?: throw new \UnexpectedValueException(\sprintf('OpenSSL refuses the RSA key of the vector "%s".', $vector));
+    }
+
+    /**
+     * The PEM `SubjectPublicKeyInfo` that OpenSSL writes for the RSA key of the vector.
+     */
+    public static function rsaPublicPem(string $vector): string
+    {
+        $details = openssl_pkey_get_details(self::rsaPrivateKey($vector));
+        if ($details === false || !\is_string($details['key'] ?? null)) {
+            throw new \UnexpectedValueException(\sprintf('OpenSSL gives no public key for the vector "%s".', $vector));
+        }
+
+        return $details['key'];
+    }
+
     public static function token(string $vector): string
     {
         $token = self::vector($vector)['token'];
@@ -52,6 +100,20 @@ final class RfcVectors
     public static function b64(string $bytes): string
     {
         return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    }
+
+    /**
+     * @return string the raw bytes of a base64url member of the JWK of the vector
+     */
+    private static function bytes(string $vector, string $member): string
+    {
+        $value = self::jwk($vector)[$member] ?? null;
+        $bytes = \is_string($value) ? base64_decode(strtr($value, '-_', '+/'), true) : false;
+        if ($bytes === false) {
+            throw new \UnexpectedValueException(\sprintf('The member "%s" of the vector "%s" is not base64url.', $member, $vector));
+        }
+
+        return $bytes;
     }
 
     /**

@@ -56,6 +56,7 @@ final class KeyTest extends TestCase
         yield 'oct key, caller RS256' => [RfcVectors::jwkJson('rfc7515-a1'), 'RS256', RefusalReason::KeyAlgorithmMismatch];
         yield 'oct key, caller ES256' => [RfcVectors::jwkJson('rfc7515-a1'), 'ES256', RefusalReason::KeyAlgorithmMismatch];
         yield 'EC key, caller HS256' => [RfcVectors::jwkJson('rfc7515-a3'), 'HS256', RefusalReason::KeyAlgorithmMismatch];
+        yield 'RSA key, caller HS256' => [RfcVectors::jwkJson('rfc7515-a2'), 'HS256', RefusalReason::KeyAlgorithmMismatch];
     }
 
     #[Test]
@@ -90,6 +91,10 @@ final class KeyTest extends TestCase
         yield 'EC key without x' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['x']), 'ES256'];
         yield 'EC key without crv' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['crv']), 'ES256'];
         yield 'EC key whose crv is 256' => [RfcVectors::jwkJson('rfc7515-a3', ['crv' => 256]), 'ES256'];
+        yield 'RSA key without n' => [RfcVectors::jwkJson('rfc7515-a2', remove: ['n']), 'RS256'];
+        yield 'RSA key without e' => [RfcVectors::jwkJson('rfc7515-a2', remove: ['e']), 'RS256'];
+        yield 'RSA key whose n starts with a zero byte' => [self::rsaVariant(['n' => RfcVectors::b64("\x00" . self::rsaMember('n'))]), 'RS256'];
+        yield 'RSA key whose d starts with a zero byte' => [self::rsaVariant(['d' => RfcVectors::b64("\x00" . self::rsaMember('d'))]), 'RS256'];
         yield 'alg is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 5]), 'HS256'];
         yield 'kid is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kid' => 7]), 'HS256'];
     }
@@ -253,6 +258,8 @@ final class KeyTest extends TestCase
         yield 'unsupported alg of the JWK before a mismatch' => [self::variant(['alg' => 'none']), 'RS256', RefusalReason::UnsupportedAlgorithm];
         yield 'unsupported alg of the caller before a mismatch' => [self::variant(['alg' => 'HS256']), 'HS512', RefusalReason::UnsupportedAlgorithm];
         yield 'mismatch before a weak key' => [self::octJwk(31), 'RS256', RefusalReason::KeyAlgorithmMismatch];
+        yield 'malformed private members before oth' => [self::rsaVariant(['oth' => []], ['qi']), 'RS256', RefusalReason::MalformedKey];
+        yield 'mismatch before a weak modulus' => [self::weakRsaJwk(), 'HS256', RefusalReason::KeyAlgorithmMismatch];
         yield 'mismatch before a point off the curve' => [self::ecVariant(['y' => self::flippedLastBit('y')]), 'HS256', RefusalReason::KeyAlgorithmMismatch];
     }
 
@@ -319,6 +326,101 @@ final class KeyTest extends TestCase
         // THEN
         self::assertFalse($key->canSign());
         self::assertTrue($key->canVerify());
+    }
+
+    #[Test]
+    public function it_should_refuse_an_rsa_key_whose_modulus_is_shorter_than_2048_bits(): void
+    {
+        // GIVEN
+        $jwk = self::weakRsaJwk();
+
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'RS256'));
+
+        // THEN
+        self::assertSame(RefusalReason::WeakKey, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_bind_a_public_rsa_key_whose_modulus_is_2048_bits(): void
+    {
+        // WHEN
+        $key = Key::fromJwk(RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256');
+
+        // THEN
+        self::assertSame(Algorithm::RS256, $key->algorithm());
+    }
+
+    #[Test]
+    public function it_should_bind_a_private_rsa_key_without_its_prime_factors(): void
+    {
+        // WHEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a2', remove: ['p', 'q', 'dp', 'dq', 'qi']), 'RS256');
+
+        // THEN
+        self::assertSame(Algorithm::RS256, $key->algorithm());
+        self::assertTrue($key->canSign());
+    }
+
+    /**
+     * @return iterable<string, array{string, RefusalReason}>
+     */
+    public static function invalidRsaPrivateMembers(): iterable
+    {
+        yield 'qi is removed' => [self::rsaVariant(remove: ['qi']), RefusalReason::MalformedKey];
+        yield 'd is removed, p and q remain' => [self::rsaVariant(remove: ['d']), RefusalReason::MalformedKey];
+        yield 'oth is []' => [self::rsaVariant(['oth' => []]), RefusalReason::UnsupportedKey];
+        yield 'p alone, without d and the four others' => [self::rsaVariant(remove: ['d', 'q', 'dp', 'dq', 'qi']), RefusalReason::MalformedKey];
+    }
+
+    #[Test]
+    #[DataProvider('invalidRsaPrivateMembers')]
+    public function it_should_refuse_an_rsa_key_whose_private_members_are_incomplete(
+        string $jwk,
+        RefusalReason $expected,
+    ): void {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'RS256'));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_let_a_public_rsa_key_verify_but_not_sign(): void
+    {
+        // WHEN
+        $key = Key::fromJwk(RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256');
+
+        // THEN
+        self::assertFalse($key->canSign());
+        self::assertTrue($key->canVerify());
+    }
+
+    #[Test]
+    public function it_should_not_sign_with_an_rsa_key_yet(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a2'), 'RS256');
+
+        // THEN
+        $this->expectException(\LogicException::class);
+
+        // WHEN
+        $key->sign('x');
+    }
+
+    #[Test]
+    public function it_should_not_verify_with_an_rsa_key_yet(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256');
+
+        // THEN
+        $this->expectException(\LogicException::class);
+
+        // WHEN
+        $key->verify('x', hash_hmac('sha256', 'x', '', true));
     }
 
     #[Test]
@@ -491,6 +593,33 @@ final class KeyTest extends TestCase
         $member = RfcVectors::jwk('rfc7515-a3')[$name];
 
         return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
+    }
+
+    /**
+     * @param array<string, mixed> $set
+     * @param list<string>         $remove
+     */
+    private static function rsaVariant(array $set = [], array $remove = []): string
+    {
+        return RfcVectors::jwkJson('rfc7515-a2', $set, $remove);
+    }
+
+    /**
+     * @return string the raw bytes of a member of the RSA key of the vector rfc7515-a2
+     */
+    private static function rsaMember(string $name): string
+    {
+        $member = RfcVectors::jwk('rfc7515-a2')[$name];
+
+        return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
+    }
+
+    /**
+     * The public key of the vector rfc7515-a2 whose modulus has its first byte replaced by 0x7f: 2 047 bits.
+     */
+    private static function weakRsaJwk(): string
+    {
+        return json_encode(['kty' => 'RSA', 'n' => RfcVectors::b64("\x7f" . substr(self::rsaMember('n'), 1)), 'e' => 'AQAB'], \JSON_THROW_ON_ERROR);
     }
 
     private static function flippedLastBit(string $name): string
