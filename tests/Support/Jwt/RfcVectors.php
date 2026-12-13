@@ -5,11 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Support\Jwt;
 
 /**
- * Reads the RFC vectors of `doc/specs/jwt/vectors/rfc-vectors.json`, and makes variants of their JWK.
+ * Reads the RFC vectors of `rfc-vectors.json`, copied from RFC 7515 and RFC 7520, and makes variants of their JWK.
  */
 final class RfcVectors
 {
-    private const string FILE = __DIR__ . '/../../../doc/specs/jwt/vectors/rfc-vectors.json';
+    private const string FILE = __DIR__ . '/rfc-vectors.json';
 
     private const array PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi'];
 

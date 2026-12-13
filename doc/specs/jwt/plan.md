@@ -63,7 +63,7 @@ Ces règles valent pour chaque tâche. Une tâche ne les répète pas.
 - Squelette d'abord (`CONTRIBUTING.md:10-12` : un test n'échoue pas pour une classe absente). Avant d'écrire les
   tests d'une classe ou d'une méthode nouvelle, crée-la avec la signature donnée et un corps
   `throw new \LogicException('Not implemented.');`. Le test échoue alors sur cette exception ou sur son assertion.
-- Clés : uniquement les JWK de `doc/specs/jwt/vectors/rfc-vectors.json`, lues par
+- Clés : uniquement les JWK de `tests/Support/Jwt/rfc-vectors.json`, lues par
   `App\Tests\Support\Jwt\RfcVectors`, et des variantes fabriquées à partir d'elles. Aucun test ne génère de clé.
 - Jetons fabriqués : `App\Tests\Support\Jwt\TokenForge`, qui utilise `hash_hmac`, `openssl_sign`, `base64_encode`
   et `strtr`. Il n'appelle jamais `src/`.
@@ -75,6 +75,9 @@ Ces règles valent pour chaque tâche. Une tâche ne les répète pas.
 - Namespaces : `App\Core\Domain\Jwt`, `App\Core\Application\Jwt`, `App\UserInterface\Cli`. `tests/` est le miroir
   de `src/`, namespace `App\Tests\`.
 - Chaque fichier commence par `declare(strict_types=1);`. Les classes sont `final`.
+- Aucun commentaire, dans `src/` comme dans `tests/`, ne cite un identifiant de la spec, du plan ou du registre
+  des exigences (`INV-12`, `CON-04`, `DEC-19`, `T15`, `RFC7518-3.2-2`). Décision de Nicolas après le build. Une RFC
+  se cite en clair : « RFC 7518, section 3.2 ».
 - Le message d'une `RefusalException` ou d'une `JwtRefusedException` est une phrase fixe en anglais. Il
   n'interpole aucune valeur lue dans la JWK, le jeton ou les claims (INV-15, Q-04 de la spec).
 - Une branche qu'aucun test ne peut atteindre ne s'écrit pas : le gate exige 100 % de couverture et 100 % de MSI.
@@ -136,7 +139,7 @@ doubles de ports (`tests/TestDoubles/`), et ces trois fichiers n'en sont pas. Il
 
 - `doc/specs/jwt/spec.md`, `doc/specs/jwt/brief.md`, `doc/specs/jwt/plan.md` — la spec fait foi, le plan n'est
   modifié que par le build.
-- `doc/specs/jwt/vectors/rfc-vectors.json` — preuve externe, tirée du texte des RFC. Les tests le lisent.
+- `tests/Support/Jwt/rfc-vectors.json` — preuve externe, tirée du texte des RFC. Les tests le lisent.
 - `infection.json5`, `phpstan.dist.neon`, `phpunit.dist.xml`, `deptrac.yaml`, `.php-cs-fixer.dist.php`, `Makefile`,
   `bin/crap-check`, `bin/coverage-check` — les gates ne s'abaissent pas (`AGENTS.md:30`).
 - `config/services.php`, `config/packages/` — l'autowiring enregistre déjà toute classe de `src/`, et le service
@@ -163,7 +166,7 @@ doubles de ports (`tests/TestDoubles/`), et ces trois fichiers n'en sont pas. Il
 - [x] No dependency outside section 4.2 of the spec was added: le diff du `require` de `composer.json` ne contient
       que `ext-openssl`, `ext-sodium`, `psr/clock`, `psr/log` et `symfony/clock`.
 - [x] The app starts with the command "Run locally", and the nominal scenario SC-38 works by hand :
-      1. `python3 -c "import json;print(json.dumps(json.load(open('doc/specs/jwt/vectors/rfc-vectors.json'))['rfc7515-a1']['jwk']))" > var/a1.json`
+      1. `python3 -c "import json;print(json.dumps(json.load(open('tests/Support/Jwt/rfc-vectors.json'))['rfc7515-a1']['jwk']))" > var/a1.json`
       2. `make console CMD="app:jwt:sign --key=var/a1.json --alg=HS256 --typ=JWT '{\"iss\":\"joe\"}'"` écrit un JWT
          en trois parties, dont la première est `eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9`.
       3. `make console CMD="app:jwt:verify --key=var/a1.json --alg=HS256 --typ=JWT --iss=joe --no-aud --no-exp <ce JWT>"`
@@ -231,7 +234,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   `tests/Core/Domain/Jwt/KeyTest.php`, `tests/Core/Domain/Jwt/JsonTest.php`,
   `tests/Core/Domain/Jwt/RefusalExceptionTest.php` ; modify `Dockerfile` (une ligne)
 - Read first: spec CON-04 « Charger une clé » et CON-05 — l'ordre des contrôles et les membres ; spec §4.1
-  « Objet JSON » ; `src/Core/Domain/Jwt/Base64Url.php` ; `doc/specs/jwt/vectors/rfc-vectors.json` ;
+  « Objet JSON » ; `src/Core/Domain/Jwt/Base64Url.php` ; `tests/Support/Jwt/rfc-vectors.json` ;
   `Dockerfile` stage `test` (`COPY tests tests`)
 - Test first: `tests/Core/Domain/Jwt/JsonTest.php`, `tests/Core/Domain/Jwt/RefusalExceptionTest.php`, puis
   `tests/Core/Domain/Jwt/KeyTest.php`, sur `Key::fromJwk`
@@ -265,7 +268,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
     - `k` de 31 octets, chargée avec `RS256` → `key_algorithm_mismatch` (7 avant 8).
 - Steps:
   1. Crée les fichiers d'aide des tests :
-     - `RfcVectors` (`final class`, méthodes statiques). Il lit `doc/specs/jwt/vectors/rfc-vectors.json` par un
+     - `RfcVectors` (`final class`, méthodes statiques). Il lit `tests/Support/Jwt/rfc-vectors.json` par un
        chemin relatif à `__DIR__`. `jwk(string $vector): array` rend les membres ;
        `jwkJson(string $vector, array $set = [], array $remove = []): string` rend le texte JSON de la JWK après
        avoir retiré les membres de `$remove` puis posé ceux de `$set` ; `token(string $vector): string` ;
@@ -1157,3 +1160,38 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   dans le conteneur `php` (`id -u` rend 0), et un `chmod` n'arrête pas `root`.
 - Done when: `git diff --stat` ne montre que des fichiers de `tests/`, `make mutation` rend 100 % de MSI, et
   `grep -rn "openssl_pkey_new" tests/Core` ne rend rien.
+
+### T21 — Aucun identifiant de la spec dans le code
+- Status: todo
+- Implements: aucun identifiant nouveau. Deux décisions de Nicolas après le build.
+  1. Les vecteurs sont un jeu de données des tests : le fichier `doc/specs/jwt/vectors/rfc-vectors.json` est
+     déplacé vers `tests/Support/Jwt/rfc-vectors.json`. C'est déjà fait : `RfcVectors` lit le nouveau chemin, et
+     la ligne `COPY doc/specs/jwt/vectors doc/specs/jwt/vectors` que T02 avait ajoutée au `Dockerfile` est
+     retirée, puisque l'image de la CI copie déjà `tests/`. Cette tâche n'y touche pas.
+  2. Aucun commentaire du code ne cite un identifiant de la spec, du plan ou du registre des exigences. Le code
+     survit à cette feature ; la spec et le plan, non.
+- Files: modify tous les fichiers de `src/Core/Domain/Jwt/`, `src/Core/Application/Jwt/` et
+  `src/UserInterface/Cli/` qui portent un tel identifiant, et ceux de `tests/` s'il en reste
+- Read first: chaque fichier à modifier, en entier ; la spec, pour savoir ce que dit chaque identifiant que tu
+  retires
+- Test first: aucun test nouveau. Seuls des commentaires changent : `make test` passe avant et après.
+- Steps:
+  1. Liste les identifiants :
+     `grep -rnE "\b(CON|INV|DEC|SC|Q)-[0-9]+|\bT[0-9]{2}\b|RFC[0-9]+-[0-9.]+-[0-9]+|spec\.md|plan\.md" src tests`.
+  2. Pour chaque ligne trouvée, retire l'identifiant et garde le sens du commentaire.
+     - Un identifiant entre parenthèses en fin de phrase (`… (INV-53).`) se retire avec ses parenthèses, si la
+       phrase dit déjà la règle.
+     - Un commentaire qui ne dit rien sans son identifiant se réécrit : il énonce la règle elle-même, en une
+       phrase, avec les mots de la spec. Par exemple « Steps 3 to 7 of CON-04 » devient la liste courte de ce
+       que ces étapes contrôlent ; « INV-33: `iss` is the expected issuer » devient « `iss` is the expected
+       issuer ».
+     - Une référence à une RFC publiée reste, écrite en clair : « RFC 7518, section 3.2 », jamais sous la forme
+       d'un identifiant du registre (`RFC7518-3.2-2`).
+     - Un commentaire qui n'a plus rien à dire se supprime (`AGENTS.md` : un commentaire dit le pourquoi, jamais
+       le quoi).
+     - Ne change aucune ligne de code, aucun nom, aucun message d'exception.
+  3. Run la commande de l'étape 1. Expected : aucune ligne.
+  4. Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make mutation`. Expected : pass, MSI 100 %.
+- Done when: la commande de l'étape 1 ne rend rien, `git diff` ne montre que des lignes de commentaire, et
+  `make mutation` rend 100 % de MSI.

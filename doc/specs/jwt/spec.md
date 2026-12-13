@@ -25,7 +25,7 @@ sans signature (`alg: none`) ou un jeton `HS256` calculé avec une clé publique
 ### 1.2 Goal
 
 Deux commandes console, `app:jwt:sign` et `app:jwt:verify`, signent et vérifient un JWT avec une clé lue dans un
-fichier JWK, pour `HS256`, `RS256` et `ES256`. Les cinq vecteurs de `doc/specs/jwt/vectors/rfc-vectors.json`, tirés des RFC 7515 et 7520, passent (SC-01, SC-02), et un jeton
+fichier JWK, pour `HS256`, `RS256` et `ES256`. Les cinq vecteurs de `tests/Support/Jwt/rfc-vectors.json`, tirés des RFC 7515 et 7520, passent (SC-01, SC-02), et un jeton
 `alg: none` ou forgé par confusion d'algorithme est refusé avec un motif nommé. Les étapes suivantes appellent les
 mêmes cas d'usage depuis `Core/Application`.
 
@@ -64,7 +64,7 @@ mêmes cas d'usage depuis `Core/Application`.
 | instant courant | L'heure Unix, en secondes entières, lue sur l'horloge au moment de la vérification | new |
 | refus | Échec d'un chargement de clé, d'une signature ou d'une vérification. Il porte un motif | new |
 | motif | Code stable, en minuscules, qui nomme la cause d'un refus (contrat CON-04) | new |
-| vecteur | Un exemple chiffré d'une RFC : une JWK et un JWS, dans `doc/specs/jwt/vectors/rfc-vectors.json` | Fichier existant, lu par les tests |
+| vecteur | Un exemple chiffré d'une RFC : une JWK et un JWS, dans `tests/Support/Jwt/rfc-vectors.json` | Fichier existant, lu par les tests |
 
 ## 3. Invariants
 
@@ -853,7 +853,7 @@ N/A — la feature ne crée aucun cycle de vie : une clé et un JWT ne changent 
 
 Conventions des scénarios :
 
-- Les vecteurs sont ceux de `doc/specs/jwt/vectors/rfc-vectors.json`. Chacun a une JWK (`jwk`) et un JWS (`token`).
+- Les vecteurs sont ceux de `tests/Support/Jwt/rfc-vectors.json`. Chacun a une JWK (`jwk`) et un JWS (`token`).
 - `K-HS` est la clé du vecteur `rfc7515-a1`, chargée avec l'algorithme `HS256` donné par l'appelant. `K-RS` est celle
   de `rfc7515-a2`, chargée avec `RS256`. `K-EC` est celle de `rfc7515-a3`, chargée avec `ES256`. `K-RS-pub` et
   `K-EC-pub` sont les mêmes JWK sans leurs membres privés.
