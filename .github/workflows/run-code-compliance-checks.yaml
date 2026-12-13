@@ -47,6 +47,9 @@ jobs:
             -   name: Lint openapi.yaml
                 run: make openapi-lint
 
+            -   name: Audit Composer dependencies
+                run: make composer-audit
+
             # On a pull request, only the lines it changes in src/ are mutated; a push runs the whole of src/.
             -   name: Run tests, CRAP < 9 and mutation testing (100% MSI)
                 run: >-
