@@ -14,21 +14,33 @@ trait RefusalCaptureTrait
 {
     private static function captureRefusal(callable $action): RefusalException
     {
-        try {
-            $action();
-        } catch (RefusalException $refusal) {
-            return $refusal;
-        }
-
-        self::fail('A refusal was expected, but none was raised.');
+        return self::captureRefusalOf($action, RefusalException::class);
     }
 
     private static function captureJwtRefusal(callable $action): JwtRefusedException
     {
+        return self::captureRefusalOf($action, JwtRefusedException::class);
+    }
+
+    /**
+     * Any other exception goes through: the test fails on it.
+     *
+     * @template T of \Throwable
+     *
+     * @param class-string<T> $refusalClass
+     *
+     * @return T
+     */
+    private static function captureRefusalOf(callable $action, string $refusalClass): \Throwable
+    {
         try {
             $action();
-        } catch (JwtRefusedException $refusal) {
-            return $refusal;
+        } catch (\Throwable $thrown) {
+            if (!$thrown instanceof $refusalClass) {
+                throw $thrown;
+            }
+
+            return $thrown;
         }
 
         self::fail('A refusal was expected, but none was raised.');

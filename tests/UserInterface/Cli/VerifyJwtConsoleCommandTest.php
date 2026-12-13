@@ -350,10 +350,13 @@ final class VerifyJwtConsoleCommandTest extends KernelTestCase
         );
 
         // THEN
-        self::assertTrue($logs->hasRecordThatPasses(
-            static fn(LogRecord $record): bool => $record->channel === 'app' && $record->context === ['reason' => 'algorithm_mismatch'],
-            Level::Info,
+        $records = array_values(array_filter(
+            $logs->getRecords(),
+            static fn(LogRecord $record): bool => $record->channel === 'app',
         ));
+        self::assertCount(1, $records);
+        self::assertSame(Level::Info, $records[0]->level);
+        self::assertSame(['reason' => 'algorithm_mismatch'], $records[0]->context);
     }
 
     /**

@@ -1089,7 +1089,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   et `make mutation` rend 100 % de MSI.
 
 ### T20 — Nettoyage de `tests/` : les constats Minor des relectures
-- Status: todo
+- Status: done
 - Implements: aucun identifiant nouveau, sauf INV-04 pour le cas « clé `EC` sans `y` ». Demandée par Nicolas
   après le build : appliquer les constats Minor que les relectures de T01 à T18 ont laissés ouverts dans les
   tests. `src/` ne change pas.
@@ -1153,5 +1153,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
        dossier courant. Utilise le chemin d'un fichier temporaire créé puis supprimé.
   4. Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected :
      pass, MSI 100 %, et `grep -rnE "Group\('|SC-[0-9]|INV-[0-9]|DEC-[0-9]" tests/` ne rend rien.
+- Résultat : le test du fichier de clé illisible (`chmod 0000`) n'est pas ajouté. Le processus de test est `root`
+  dans le conteneur `php` (`id -u` rend 0), et un `chmod` n'arrête pas `root`.
 - Done when: `git diff --stat` ne montre que des fichiers de `tests/`, `make mutation` rend 100 % de MSI, et
   `grep -rn "openssl_pkey_new" tests/Core` ne rend rien.

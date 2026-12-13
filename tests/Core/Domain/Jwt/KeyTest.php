@@ -78,8 +78,6 @@ final class KeyTest extends TestCase
      */
     public static function malformedKeys(): iterable
     {
-        $k = RfcVectors::jwk('rfc7515-a1')['k'];
-
         yield 'a JSON array' => ['[]', 'HS256'];
         yield 'a JSON string' => ['"abc"', 'HS256'];
         yield 'not JSON' => ['pas du JSON', 'HS256'];
@@ -87,14 +85,15 @@ final class KeyTest extends TestCase
         yield 'kty is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kty' => 1]), 'HS256'];
         yield 'without k' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['k']), 'HS256'];
         yield 'k is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => 42]), 'HS256'];
-        yield 'k followed by "="' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => \is_string($k) ? $k . '=' : '']), 'HS256'];
+        yield 'k followed by "="' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => RfcVectors::member('rfc7515-a1', 'k') . '=']), 'HS256'];
         yield 'EC key without x' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['x']), 'ES256'];
+        yield 'EC key without y' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['y']), 'ES256'];
         yield 'EC key without crv' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['crv']), 'ES256'];
         yield 'EC key whose crv is 256' => [RfcVectors::jwkJson('rfc7515-a3', ['crv' => 256]), 'ES256'];
         yield 'RSA key without n' => [RfcVectors::jwkJson('rfc7515-a2', remove: ['n']), 'RS256'];
         yield 'RSA key without e' => [RfcVectors::jwkJson('rfc7515-a2', remove: ['e']), 'RS256'];
-        yield 'RSA key whose n starts with a zero byte' => [self::rsaVariant(['n' => RfcVectors::b64("\x00" . self::rsaMember('n'))]), 'RS256'];
-        yield 'RSA key whose d starts with a zero byte' => [self::rsaVariant(['d' => RfcVectors::b64("\x00" . self::rsaMember('d'))]), 'RS256'];
+        yield 'RSA key whose n starts with a zero byte' => [self::rsaVariant(['n' => RfcVectors::b64("\x00" . RfcVectors::bytes('rfc7515-a2', 'n'))]), 'RS256'];
+        yield 'RSA key whose d starts with a zero byte' => [self::rsaVariant(['d' => RfcVectors::b64("\x00" . RfcVectors::bytes('rfc7515-a2', 'd'))]), 'RS256'];
         yield 'alg is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 5]), 'HS256'];
         yield 'kid is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kid' => 7]), 'HS256'];
     }
@@ -175,7 +174,7 @@ final class KeyTest extends TestCase
 
     #[Test]
     #[DataProvider('refusedUsages')]
-    public function it_should_refuse_a_key_whose_type_or_usage_is_not_supported(
+    public function it_should_refuse_a_key_whose_type_usage_or_operations_are_invalid(
         string $jwk,
         RefusalReason $expected,
     ): void {
@@ -190,8 +189,7 @@ final class KeyTest extends TestCase
     public function it_should_read_the_last_value_of_a_duplicated_member(): void
     {
         // GIVEN
-        $k = RfcVectors::jwk('rfc7515-a1')['k'];
-        $jwk = '{"kty":"oct","alg":"RS256","alg":"HS256","k":"' . (\is_string($k) ? $k : '') . '"}';
+        $jwk = '{"kty":"oct","alg":"RS256","alg":"HS256","k":"' . RfcVectors::member('rfc7515-a1', 'k') . '"}';
 
         // WHEN
         $key = Key::fromJwk($jwk, null);
@@ -282,9 +280,9 @@ final class KeyTest extends TestCase
      */
     public static function invalidEcKeys(): iterable
     {
-        $x = self::ecMember('x');
-        $y = self::ecMember('y');
-        $d = self::ecMember('d');
+        $x = RfcVectors::bytes('rfc7515-a3', 'x');
+        $y = RfcVectors::bytes('rfc7515-a3', 'y');
+        $d = RfcVectors::bytes('rfc7515-a3', 'd');
 
         yield 'crv is "P-384"' => [self::ecVariant(['crv' => 'P-384']), RefusalReason::UnsupportedKey];
         yield 'crv is "P-384" and x is 48 bytes' => [self::ecVariant(['crv' => 'P-384', 'x' => RfcVectors::b64(str_repeat("\x01", 48))]), RefusalReason::UnsupportedKey];
@@ -414,13 +412,13 @@ final class KeyTest extends TestCase
     {
         // GIVEN
         $key = Key::fromJwk(RfcVectors::jwkJson($vector), $algorithm);
-        [$header, $payload, $signature] = explode('.', RfcVectors::token($vector));
+        [$signingInput, $signature] = self::signedVector($vector);
 
         // WHEN
-        $signed = $key->sign($header . '.' . $payload);
+        $signed = $key->sign($signingInput);
 
         // THEN
-        self::assertSame($signature, RfcVectors::b64($signed));
+        self::assertSame(RfcVectors::b64($signature), RfcVectors::b64($signed));
     }
 
     #[Test]
@@ -428,14 +426,14 @@ final class KeyTest extends TestCase
     {
         // GIVEN
         $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1', ['x5u' => 'https://attacker.example/key', 'foo' => ['bar' => 1]]), 'HS256');
-        [$header, $payload, $signature] = explode('.', RfcVectors::token('rfc7515-a1'));
+        [$signingInput, $signature] = self::signedVector('rfc7515-a1');
 
         // WHEN
-        $signed = $key->sign($header . '.' . $payload);
+        $signed = $key->sign($signingInput);
 
         // THEN
         self::assertSame(Algorithm::HS256, $key->algorithm());
-        self::assertSame($signature, RfcVectors::b64($signed));
+        self::assertSame(RfcVectors::b64($signature), RfcVectors::b64($signed));
     }
 
     #[Test]
@@ -512,7 +510,7 @@ final class KeyTest extends TestCase
      */
     public static function publicForms(): iterable
     {
-        $member = self::writtenMember(...);
+        $member = RfcVectors::member(...);
 
         yield 'RSA key with kid' => [
             RfcVectors::jwkJson('rfc7520-41'),
@@ -570,7 +568,7 @@ final class KeyTest extends TestCase
     {
         [$header, $payload, $signature] = explode('.', RfcVectors::token($vector));
 
-        return [$header . '.' . $payload, base64_decode(strtr($signature, '-_', '+/'), true) ?: ''];
+        return [$header . '.' . $payload, RfcVectors::decode($signature)];
     }
 
     /**
@@ -590,16 +588,6 @@ final class KeyTest extends TestCase
     }
 
     /**
-     * @return string the raw bytes of a member of the EC key of the vector rfc7515-a3
-     */
-    private static function ecMember(string $name): string
-    {
-        $member = RfcVectors::jwk('rfc7515-a3')[$name];
-
-        return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
-    }
-
-    /**
      * @param array<string, mixed> $set
      * @param list<string>         $remove
      */
@@ -609,36 +597,16 @@ final class KeyTest extends TestCase
     }
 
     /**
-     * @return string the raw bytes of a member of the RSA key of the vector rfc7515-a2
-     */
-    private static function rsaMember(string $name): string
-    {
-        $member = RfcVectors::jwk('rfc7515-a2')[$name];
-
-        return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
-    }
-
-    /**
-     * @return string a base64url member of the JWK of the vector, as it is written there
-     */
-    private static function writtenMember(string $vector, string $name): string
-    {
-        $member = RfcVectors::jwk($vector)[$name];
-
-        return \is_string($member) ? $member : '';
-    }
-
-    /**
      * The public key of the vector rfc7515-a2 whose modulus has its first byte replaced by 0x7f: 2 047 bits.
      */
     private static function weakRsaJwk(): string
     {
-        return json_encode(['kty' => 'RSA', 'n' => RfcVectors::b64("\x7f" . substr(self::rsaMember('n'), 1)), 'e' => 'AQAB'], \JSON_THROW_ON_ERROR);
+        return json_encode(['kty' => 'RSA', 'n' => RfcVectors::b64("\x7f" . substr(RfcVectors::bytes('rfc7515-a2', 'n'), 1)), 'e' => 'AQAB'], \JSON_THROW_ON_ERROR);
     }
 
     private static function flippedLastBit(string $name): string
     {
-        $bytes = self::ecMember($name);
+        $bytes = RfcVectors::bytes('rfc7515-a3', $name);
 
         return RfcVectors::b64(substr($bytes, 0, -1) . \chr(\ord($bytes[31]) ^ 1));
     }

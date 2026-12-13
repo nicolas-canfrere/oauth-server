@@ -97,23 +97,43 @@ final class RfcVectors
         return $token;
     }
 
-    public static function b64(string $bytes): string
+    /**
+     * @return string a base64url member of the JWK of the vector, as it is written there
+     */
+    public static function member(string $vector, string $name): string
     {
-        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+        $member = self::jwk($vector)[$name] ?? null;
+        if (!\is_string($member)) {
+            throw new \UnexpectedValueException(\sprintf('The vector "%s" has no string member "%s".', $vector, $name));
+        }
+
+        return $member;
     }
 
     /**
      * @return string the raw bytes of a base64url member of the JWK of the vector
      */
-    private static function bytes(string $vector, string $member): string
+    public static function bytes(string $vector, string $name): string
     {
-        $value = self::jwk($vector)[$member] ?? null;
-        $bytes = \is_string($value) ? base64_decode(strtr($value, '-_', '+/'), true) : false;
+        return self::decode(self::member($vector, $name));
+    }
+
+    /**
+     * @return string the raw bytes of a base64url text, such as a part of the token of a vector
+     */
+    public static function decode(string $text): string
+    {
+        $bytes = base64_decode(strtr($text, '-_', '+/'), true);
         if ($bytes === false) {
-            throw new \UnexpectedValueException(\sprintf('The member "%s" of the vector "%s" is not base64url.', $member, $vector));
+            throw new \UnexpectedValueException('The text is not base64url.');
         }
 
         return $bytes;
+    }
+
+    public static function b64(string $bytes): string
+    {
+        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
     }
 
     /**

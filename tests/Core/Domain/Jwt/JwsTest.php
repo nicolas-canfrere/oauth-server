@@ -59,6 +59,6 @@ final class JwsTest extends TestCase
 
     private static function payload(string $token): string
     {
-        return (string) base64_decode(strtr(explode('.', $token)[1], '-_', '+/'), true);
+        return RfcVectors::decode(explode('.', $token)[1]);
     }
 }

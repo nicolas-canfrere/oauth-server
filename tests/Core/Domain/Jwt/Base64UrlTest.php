@@ -26,11 +26,8 @@ final class Base64UrlTest extends TestCase
     #[DataProvider('encodings')]
     public function it_should_encode_bytes_in_base64url_without_padding(string $bytes, string $expected): void
     {
-        // GIVEN
-        $input = $bytes;
-
         // WHEN
-        $text = Base64Url::encode($input);
+        $text = Base64Url::encode($bytes);
 
         // THEN
         self::assertSame($expected, $text);
@@ -50,11 +47,8 @@ final class Base64UrlTest extends TestCase
     #[DataProvider('decodings')]
     public function it_should_decode_strict_base64url_into_bytes(string $text, string $expected): void
     {
-        // GIVEN
-        $input = $text;
-
         // WHEN
-        $bytes = Base64Url::decode($input);
+        $bytes = Base64Url::decode($text);
 
         // THEN
         self::assertSame($expected, $bytes);
@@ -78,11 +72,8 @@ final class Base64UrlTest extends TestCase
     #[DataProvider('nonStrictTexts')]
     public function it_should_reject_a_text_that_is_not_strict_base64url(string $text): void
     {
-        // GIVEN
-        $input = $text;
-
         // WHEN
-        $bytes = Base64Url::decode($input);
+        $bytes = Base64Url::decode($text);
 
         // THEN
         self::assertNull($bytes);

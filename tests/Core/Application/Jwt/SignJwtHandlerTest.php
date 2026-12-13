@@ -8,6 +8,7 @@ use App\Core\Application\Jwt\SignJwtCommand;
 use App\Core\Application\Jwt\SignJwtHandler;
 use App\Core\Application\Jwt\VerifyJwtHandler;
 use App\Core\Application\Jwt\VerifyJwtQuery;
+use App\Core\Domain\Jwt\Algorithm;
 use App\Core\Domain\Jwt\Key;
 use App\Tests\Support\Jwt\RefusalCaptureTrait;
 use App\Tests\Support\Jwt\RfcVectors;
@@ -194,6 +195,7 @@ final class SignJwtHandlerTest extends TestCase
         $refusal = self::captureJwtRefusal(static fn() => $handler(new SignJwtCommand($jwk, 'RS256', 'JWT', '{}')));
 
         // THEN
+        self::assertSame(Algorithm::RS256, $key->algorithm());
         self::assertTrue($key->canSign());
         self::assertSame('invalid_key', $refusal->reason);
     }
@@ -240,8 +242,7 @@ final class SignJwtHandlerTest extends TestCase
      */
     private static function rsaJwkWithWrongD(): string
     {
-        $member = RfcVectors::jwk('rfc7515-a2')['d'];
-        $d = \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
+        $d = RfcVectors::bytes('rfc7515-a2', 'd');
         $wrongD = substr($d, 0, -1) . \chr(\ord(substr($d, -1)) ^ 0x02);
 
         return RfcVectors::jwkJson('rfc7515-a2', ['d' => RfcVectors::b64($wrongD)], ['p', 'q', 'dp', 'dq', 'qi']);

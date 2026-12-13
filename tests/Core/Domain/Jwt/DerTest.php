@@ -63,6 +63,22 @@ final class DerTest extends TestCase
     }
 
     /**
+     * The R‖S form of each case is not read here: the round trip makes its own.
+     */
+    #[Test]
+    #[DataProvider('signatures')]
+    public function it_should_give_back_the_der_ecdsa_signature_after_a_round_trip_through_r_and_s(
+        string $der,
+        string $raw,
+    ): void {
+        // WHEN
+        $converted = Der::rawToEcdsaSignature(Der::ecdsaSignatureToRaw($der));
+
+        // THEN
+        self::assertSame(bin2hex($der), bin2hex($converted));
+    }
+
+    /**
      * A forged token may carry R or S equal to zero: a zero DER integer is written `02 01 00`, never without content.
      *
      * @return iterable<string, array{string, string}>
@@ -91,66 +107,53 @@ final class DerTest extends TestCase
     public function it_should_write_the_rsa_subject_public_key_info_that_openssl_writes(): void
     {
         // GIVEN
-        $jwk = RfcVectors::jwk('rfc7515-a2');
         $expected = self::pemBody(RfcVectors::rsaPublicPem('rfc7515-a2'));
 
         // WHEN
-        $der = Der::rsaSubjectPublicKeyInfo(self::bytes($jwk['n']), self::bytes($jwk['e']));
+        $der = Der::rsaSubjectPublicKeyInfo(RfcVectors::bytes('rfc7515-a2', 'n'), RfcVectors::bytes('rfc7515-a2', 'e'));
 
         // THEN
         self::assertSame(bin2hex($expected), bin2hex($der));
     }
 
     /**
-     * Moduli whose DER lengths sit on each side of 128, the limit between the short and the long form.
+     * Moduli whose DER lengths sit on each side of 128, the limit between the short and the long form, with the
+     * exponent 65537. Each expected value is the `SubjectPublicKeyInfo` that OpenSSL writes for this key: the
+     * algorithm `300d06092a864886f70d0101010500`, then the BIT STRING `03`, its length and `00`, then the SEQUENCE of
+     * the INTEGER `n` and the INTEGER `e`, `0203010001`.
      *
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
     public static function moduliAroundTheLongForm(): iterable
     {
-        yield 'modulus of 2 bytes: every length is short' => [str_repeat("\x01", 2)];
-        yield 'modulus of 127 bytes: its length is short' => [str_repeat("\x01", 127)];
-        yield 'modulus of 128 bytes: its length is long' => [str_repeat("\x01", 128)];
+        yield 'modulus of 2 bytes: every length is short' => [
+            str_repeat("\x01", 2),
+            '301d300d06092a864886f70d0101010500030c003009020201010203010001',
+        ];
+        yield 'modulus of 127 bytes: its length is short' => [
+            str_repeat("\x01", 127),
+            '30819c300d06092a864886f70d010101050003818a00308186027f' . str_repeat('01', 127) . '0203010001',
+        ];
+        yield 'modulus of 128 bytes: its length is long' => [
+            str_repeat("\x01", 128),
+            '30819e300d06092a864886f70d010101050003818c00308188028180' . str_repeat('01', 128) . '0203010001',
+        ];
     }
 
     #[Test]
     #[DataProvider('moduliAroundTheLongForm')]
-    public function it_should_write_each_der_length_as_openssl_writes_it(string $modulus): void
+    public function it_should_write_each_der_length_as_openssl_writes_it(string $modulus, string $expected): void
     {
-        // GIVEN
-        $exponent = "\x01\x00\x01";
-        $expected = self::openSslSubjectPublicKeyInfo($modulus, $exponent);
-
         // WHEN
-        $der = Der::rsaSubjectPublicKeyInfo($modulus, $exponent);
+        $der = Der::rsaSubjectPublicKeyInfo($modulus, "\x01\x00\x01");
 
         // THEN
-        self::assertSame(bin2hex($expected), bin2hex($der));
-    }
-
-    /**
-     * OpenSSL builds an RSA key from any members, without checking them: the `d` here only makes the key private, the
-     * form OpenSSL accepts from its members.
-     */
-    private static function openSslSubjectPublicKeyInfo(string $modulus, string $exponent): string
-    {
-        $key = openssl_pkey_new(['rsa' => ['n' => $modulus, 'e' => $exponent, 'd' => "\x03"]]);
-        $details = $key === false ? false : openssl_pkey_get_details($key);
-        if ($details === false || !\is_string($details['key'] ?? null)) {
-            throw new \UnexpectedValueException('OpenSSL refuses the RSA key.');
-        }
-
-        return self::pemBody($details['key']);
+        self::assertSame($expected, bin2hex($der));
     }
 
     private static function pemBody(string $pem): string
     {
         return (string) base64_decode(preg_replace('/-----[A-Z ]+-----|\s/', '', $pem) ?? '', true);
-    }
-
-    private static function bytes(mixed $member): string
-    {
-        return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
     }
 
     /**

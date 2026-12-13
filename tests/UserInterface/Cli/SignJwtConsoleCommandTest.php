@@ -16,6 +16,9 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
     // Stands, in the input of a data provider, for the path of the key file that the test writes.
     private const string KEY_FILE = '<key file>';
 
+    // Stands, in the input of a data provider, for the path of a key file that does not exist.
+    private const string ABSENT_KEY_FILE = '<absent key file>';
+
     private const array SECRET_MEMBERS = ['k', 'd', 'p', 'q', 'dp', 'dq', 'qi'];
 
     /** @var list<string> */
@@ -101,7 +104,7 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
         yield 'no claims' => [['--key' => self::KEY_FILE, '--alg' => 'HS256', '--typ' => 'JWT']];
         yield 'empty key' => [['--key' => '', '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'no type' => [['--key' => self::KEY_FILE, '--alg' => 'HS256', 'claims' => '{}']];
-        yield 'absent key file' => [['--key' => 'absent.json', '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
+        yield 'absent key file' => [['--key' => self::ABSENT_KEY_FILE, '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'type without a value' => [['--key' => self::KEY_FILE, '--alg' => 'HS256', '--typ' => null, 'claims' => '{}']];
         yield 'key without a value' => [['--key' => null, '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
     }
@@ -217,8 +220,22 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
         if (($input['--key'] ?? null) === self::KEY_FILE) {
             $input['--key'] = $this->keyFile($jwk);
         }
+        if (($input['--key'] ?? null) === self::ABSENT_KEY_FILE) {
+            $input['--key'] = self::absentFile();
+        }
 
         return $input;
+    }
+
+    /**
+     * The path of a temporary file created then removed: it names no file, whatever the current directory.
+     */
+    private static function absentFile(): string
+    {
+        $path = (string) tempnam(sys_get_temp_dir(), 'jwk');
+        unlink($path);
+
+        return $path;
     }
 
     private function keyFile(string $jwk): string

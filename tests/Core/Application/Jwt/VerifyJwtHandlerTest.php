@@ -826,7 +826,7 @@ final class VerifyJwtHandlerTest extends TestCase
     }
 
     #[Test]
-    public function it_should_require_the_expiration_and_allow_a_30_second_leeway_unless_the_query_says_otherwise(): void
+    public function it_should_default_to_an_expiration_requirement_and_a_30_second_leeway(): void
     {
         // WHEN
         $query = new VerifyJwtQuery(RfcVectors::token('rfc7515-a1'), self::keyHs(), 'HS256', 'JWT', null, null);
@@ -917,6 +917,7 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame([], $logs->getRecords());
     }
 
+    // The tests that do not read the log write it into a handler that is thrown away.
     private static function handler(int $now = self::NOW, TestHandler $logs = new TestHandler()): VerifyJwtHandler
     {
         return new VerifyJwtHandler(new MockClock(new \DateTimeImmutable('@' . $now)), new Logger('app', [$logs]));
@@ -944,14 +945,12 @@ final class VerifyJwtHandlerTest extends TestCase
     }
 
     /**
-     * The expectations of the checks of time: type `JWT`, issuer and audience waived. A null leeway is not passed to
-     * the query, which then uses its default leeway.
+     * The expectations of the checks of time: type `JWT`, issuer and audience waived. A null leeway stands for the
+     * default leeway of the query.
      */
     private static function timedQuery(string $token, ?int $leeway = null, bool $expirationRequired = true): VerifyJwtQuery
     {
-        return $leeway === null
-            ? new VerifyJwtQuery($token, self::keyHs(), 'HS256', 'JWT', null, null, $expirationRequired)
-            : new VerifyJwtQuery($token, self::keyHs(), 'HS256', 'JWT', null, null, $expirationRequired, $leeway);
+        return new VerifyJwtQuery($token, self::keyHs(), 'HS256', 'JWT', null, null, $expirationRequired, $leeway ?? VerifyJwtQuery::DEFAULT_LEEWAY);
     }
 
     private static function signedWithClaims(string $claims): string
