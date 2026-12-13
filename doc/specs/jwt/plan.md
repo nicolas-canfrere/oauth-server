@@ -637,7 +637,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: chaque refus de `VerifyJwtHandler` produit un log `info` et un seul, et `make mutation` passe.
 
 ### T11 — Signature ECDSA : DER ↔ R‖S
-- Status: todo
+- Status: done
 - Implements: INV-18, INV-54, DEC-19, SC-04
 - Files: create `src/Core/Domain/Jwt/Der.php`, `tests/Core/Domain/Jwt/DerTest.php`
 - Read first: spec INV-18, INV-54, DEC-19, SC-04
@@ -647,13 +647,20 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
     ≥ `0x80` étant précédé d'un octet nul. Il vérifie que `Der::ecdsaSignatureToRaw` rend 64 octets, R puis S,
     chacun complété à gauche par des octets nuls, et que `Der::rawToEcdsaSignature` de ce résultat rend la
     signature DER de départ.
+  - Entier nul (INV-27, INV-28 : une signature forgée de 64 octets se refuse, elle ne lève pas d'erreur PHP) :
+    `Der::rawToEcdsaSignature(str_repeat("\x00", 64))` rend exactement les huit octets
+    `30 06 02 01 00 02 01 00`, et `Der::rawToEcdsaSignature` de 32 octets nuls suivis de 32 octets `0x01` rend
+    `30 25 02 01 00 02 20` suivi des 32 octets `0x01`. Un entier DER nul s'écrit `02 01 00` : son contenu fait
+    un octet, jamais zéro. Lire `$content[0]` sur une chaîne vide émet un avertissement PHP, que PHPUnit
+    compte comme un échec. Remplacer cette lecture par `$content[0] ?? "\x00"` ne suffit pas : l'entier
+    s'écrirait `02 00`, sans contenu.
 - Steps:
   1. Crée le squelette, écris les tests. Run `make test R=tests/Core/Domain/Jwt/DerTest.php`. Expected : fail
      sur `LogicException`.
   2. `final class Der` : `public static function ecdsaSignatureToRaw(string $der): string` et
      `public static function rawToEcdsaSignature(string $raw): string`. `$der` vient toujours d'`openssl_sign`
      et `$raw` fait toujours 64 octets (INV-28 le garantit en amont) : n'écris aucun contrôle de forme, aucun
-     test ne pourrait l'atteindre. Pour P-256, toutes les longueurs DER tiennent sur un octet.
+     test ne pourrait l'atteindre. `$raw` vient d'un jeton : ses octets sont quelconques, R ou S peut être nul. Pour P-256, toutes les longueurs DER tiennent sur un octet.
   3. Run `make test R=tests/Core/Domain/Jwt/DerTest.php`. Expected : pass.
   4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
      Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
