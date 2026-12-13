@@ -407,6 +407,125 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame($claims, $jwt->claimsJson);
     }
 
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function claimsWithTheExpectedIssuer(): iterable
+    {
+        yield 'same issuer' => ['{"iss":"https://as.example"}', 'https://as.example'];
+        yield 'issuer outside the basic multilingual plane' => ["{\"iss\":\"\u{1F600}\"}", "\u{1F600}"];
+        yield 'any issuer with the issuer waiver' => ['{"iss":"n\'importe qui"}', null];
+        yield 'no iss with the issuer waiver' => ['{}', null];
+        yield 'duplicate iss whose last value is the issuer' => ['{"iss":"eve","iss":"joe"}', 'joe'];
+    }
+
+    #[Test]
+    #[DataProvider('claimsWithTheExpectedIssuer')]
+    public function it_should_accept_a_jwt_whose_issuer_is_the_expected_issuer_or_waived(string $claims, ?string $issuer): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $jwt = $handler(self::query(self::signedWithClaims($claims), issuer: $issuer));
+
+        // THEN
+        self::assertSame($claims, $jwt->claimsJson);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function claimsWithoutTheExpectedIssuer(): iterable
+    {
+        yield 'trailing slash' => ['{"iss":"https://as.example/"}', 'https://as.example'];
+        yield 'other case' => ['{"iss":"https://AS.example"}', 'https://as.example'];
+        yield 'no iss' => ['{}', 'https://as.example'];
+        yield 'NFD form of the NFC issuer' => ["{\"iss\":\"e\u{0301}\"}", "\u{00e9}"];
+        yield 'other writing of the same number' => ['{"iss":"1e3"}', '1000'];
+    }
+
+    #[Test]
+    #[DataProvider('claimsWithoutTheExpectedIssuer')]
+    public function it_should_refuse_a_jwt_whose_issuer_is_not_the_expected_issuer(string $claims, string $issuer): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithClaims($claims), issuer: $issuer)));
+
+        // THEN
+        self::assertSame('issuer_mismatch', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function claimsWithTheExpectedAudience(): iterable
+    {
+        yield 'same audience' => ['{"aud":"api"}', 'api'];
+        yield 'array that contains the audience' => ['{"aud":["autre","api"]}', 'api'];
+        yield 'no aud with the audience waiver' => ['{}', null];
+    }
+
+    #[Test]
+    #[DataProvider('claimsWithTheExpectedAudience')]
+    public function it_should_accept_a_jwt_whose_audience_is_the_expected_audience_or_absent_with_the_waiver(string $claims, ?string $audience): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $jwt = $handler(self::query(self::signedWithClaims($claims), audience: $audience));
+
+        // THEN
+        self::assertSame($claims, $jwt->claimsJson);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function claimsWithoutTheExpectedAudience(): iterable
+    {
+        yield 'other case' => ['{"aud":"API"}', 'api'];
+        yield 'array without the audience' => ['{"aud":["autre"]}', 'api'];
+        yield 'empty array' => ['{"aud":[]}', 'api'];
+        yield 'no aud' => ['{}', 'api'];
+        yield 'other writing of the same number' => ['{"aud":"1e3"}', '1000'];
+        yield 'array with another writing of the same number' => ['{"aud":["1e3"]}', '1000'];
+        yield 'aud with the audience waiver' => ['{"aud":"api"}', null];
+        yield 'empty array with the audience waiver' => ['{"aud":[]}', null];
+    }
+
+    #[Test]
+    #[DataProvider('claimsWithoutTheExpectedAudience')]
+    public function it_should_refuse_a_jwt_whose_audience_is_not_the_expected_audience_or_present_with_the_waiver(string $claims, ?string $audience): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithClaims($claims), audience: $audience)));
+
+        // THEN
+        self::assertSame('audience_mismatch', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_check_the_issuer_before_the_audience(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+        $token = self::signedWithClaims('{"iss":"eve","aud":"autre"}');
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query($token, issuer: 'joe', audience: 'api')));
+
+        // THEN
+        self::assertSame('issuer_mismatch', $refusal->reason);
+    }
+
     #[Test]
     public function it_should_refuse_to_verify_with_a_key_whose_operations_exclude_verify(): void
     {
@@ -518,9 +637,14 @@ final class VerifyJwtHandlerTest extends TestCase
         return new VerifyJwtHandler(new MockClock(new \DateTimeImmutable('@' . $now)));
     }
 
-    private static function query(string $token, ?string $jwk = null, string $type = 'JWT'): VerifyJwtQuery
+    private static function query(string $token, ?string $jwk = null, string $type = 'JWT', ?string $issuer = null, ?string $audience = null): VerifyJwtQuery
     {
-        return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', $type, null, null, false);
+        return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', $type, $issuer, $audience, false);
+    }
+
+    private static function signedWithClaims(string $claims): string
+    {
+        return TokenForge::hs256('rfc7515-a1', self::HEADER, $claims);
     }
 
     private static function signedWithHeader(string $header): string

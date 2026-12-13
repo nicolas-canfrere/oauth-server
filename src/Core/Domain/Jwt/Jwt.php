@@ -38,7 +38,8 @@ final class Jwt
 
     /**
      * Verifies, in the order of CON-04, that the key can verify, then the JWS, then the type, then that the claims are
-     * a JSON object of well-typed registered claims. The URI rule of the signature does not apply here (DEC-25).
+     * a JSON object of well-typed registered claims, then the issuer, then the audience. The URI rule of the signature
+     * does not apply here (DEC-25).
      */
     public static function verify(string $token, Key $key, Expectations $expectations, int $now): DecodedJwt
     {
@@ -53,7 +54,40 @@ final class Jwt
 
         $claims = self::wellTypedClaims($jws->payload) ?? throw new RefusalException(RefusalReason::MalformedClaims, 'The claims are not a JSON object of well-typed registered claims.');
 
+        if (!self::hasTheExpectedIssuer($claims, $expectations->issuer)) {
+            throw new RefusalException(RefusalReason::IssuerMismatch, 'The issuer of the token is not the expected issuer.');
+        }
+
+        if (!self::hasTheExpectedAudience($claims, $expectations->audience)) {
+            throw new RefusalException(RefusalReason::AudienceMismatch, 'The audience of the token is not the expected audience.');
+        }
+
         return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims);
+    }
+
+    /**
+     * INV-33: `iss` is the expected issuer, character for character. A null issuer is the waiver: no check.
+     *
+     * @param array<mixed> $claims
+     */
+    private static function hasTheExpectedIssuer(array $claims, ?string $expected): bool
+    {
+        return $expected === null || ($claims['iss'] ?? null) === $expected;
+    }
+
+    /**
+     * INV-34 and INV-35: `aud` is the expected audience or an array that contains it, character for character. With
+     * the waiver (a null audience), any `aud`, an empty array included, is refused (RFC 7519, section 4.1.3).
+     *
+     * @param array<mixed> $claims
+     */
+    private static function hasTheExpectedAudience(array $claims, ?string $expected): bool
+    {
+        if (!\array_key_exists('aud', $claims)) {
+            return $expected === null;
+        }
+
+        return \in_array($expected, self::audiences($claims['aud']), true);
     }
 
     /**

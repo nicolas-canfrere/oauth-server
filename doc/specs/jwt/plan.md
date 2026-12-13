@@ -547,16 +547,16 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: SC-28 et SC-29 passent en entier, et `make mutation` passe.
 
 ### T08 — Émetteur et audience
-- Status: todo
+- Status: done
 - Implements: INV-30 (claims), INV-33, INV-34, INV-35, CON-04 (« Vérifier un JWT », étapes 10 et 11), DEC-09,
   SC-27, SC-30, SC-31
 - Files: modify `src/Core/Domain/Jwt/Jwt.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
 - Read first: `src/Core/Domain/Jwt/Jwt.php`, `Expectations.php` ; spec INV-33 à INV-35
 - Test first: `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Type attendu `JWT`, dispense d'expiration.
   Jetons de `TokenForge::hs256('rfc7515-a1', '{"alg":"HS256","typ":"JWT"}', <claims>)`.
-  - SC-30 : les huit lignes, avec la dispense d'audience. La forme NFD de `é` est
+  - SC-30 : les huit lignes de « L'émetteur », l'audience étant dispensée. La forme NFD de `é` est
     `"e\u{0301}"`, la forme NFC `"\u{00e9}"`.
-  - SC-31 : les neuf lignes, avec la dispense d'émetteur.
+  - SC-31 : les neuf lignes de « L'audience », l'émetteur étant dispensé.
   - SC-27, « Doublon dans les claims », claims écrits à la main.
   - CON-04, ordre : claims `{"iss":"eve","aud":"autre"}`, émetteur `joe`, audience `api` →
     `issuer_mismatch` (10 avant 11).
