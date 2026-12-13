@@ -59,7 +59,7 @@ final class DerTest extends TestCase
         $converted = Der::rawToEcdsaSignature($raw);
 
         // THEN
-        self::assertSame(bin2hex($der), bin2hex($converted));
+        self::assertSame(bin2hex($der), bin2hex((string) $converted));
     }
 
     /**
@@ -75,7 +75,7 @@ final class DerTest extends TestCase
         $converted = Der::rawToEcdsaSignature(Der::ecdsaSignatureToRaw($der));
 
         // THEN
-        self::assertSame(bin2hex($der), bin2hex($converted));
+        self::assertSame(bin2hex($der), bin2hex((string) $converted));
     }
 
     /**
@@ -100,7 +100,29 @@ final class DerTest extends TestCase
         $converted = Der::rawToEcdsaSignature($raw);
 
         // THEN
-        self::assertSame($expectedDer, bin2hex($converted));
+        self::assertSame($expectedDer, bin2hex((string) $converted));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function signaturesOfAnotherLength(): iterable
+    {
+        yield 'empty' => [''];
+        yield '63 bytes' => [str_repeat("\x01", 63)];
+        yield '65 bytes, the last one zero' => [str_repeat("\x01", 64) . "\x00"];
+        yield '65 bytes, a zero byte before S' => [str_repeat("\x01", 32) . "\x00" . str_repeat("\x01", 32)];
+    }
+
+    #[Test]
+    #[DataProvider('signaturesOfAnotherLength')]
+    public function it_should_convert_no_signature_that_is_not_64_bytes_long(string $raw): void
+    {
+        // WHEN
+        $converted = Der::rawToEcdsaSignature($raw);
+
+        // THEN
+        self::assertNull($converted);
     }
 
     #[Test]

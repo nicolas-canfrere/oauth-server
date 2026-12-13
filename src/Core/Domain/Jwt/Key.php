@@ -16,11 +16,6 @@ final class Key
 
     private const string OPENSSL_CURVE = 'prime256v1';
 
-    private const int COORDINATE_LENGTH = 32;
-
-    // R then S, each on the length of a coordinate.
-    private const int ECDSA_SIGNATURE_LENGTH = 2 * self::COORDINATE_LENGTH;
-
     private const int MINIMUM_MODULUS_BITS = 2048;
 
     // The members of an RSA JWK that come all together or not at all.
@@ -32,24 +27,19 @@ final class Key
     private const array OPERATIONS = ['sign', 'verify'];
 
     /**
-     * @param array<string>|null         $operations    the `key_ops` of the JWK, or null when it has none
-     * @param string|null                $kid           the `kid` of the JWK, or null when it has none
-     * @param bool                       $private       true for an `oct` key, and for an asymmetric key whose JWK has `d`
-     * @param string                     $secret        the `k` of an `oct` key, empty for an asymmetric key
-     * @param array<string, string>      $publicMembers the members of the public form that follow `kid`, as the JWK
-     *                                                  writes them, empty for an `oct` key
-     * @param \OpenSSLAsymmetricKey|null $publicKey     the public part of an asymmetric key, null for an `oct` key
-     * @param \OpenSSLAsymmetricKey|null $privateKey    the private part of an asymmetric key, null for a public key
+     * @param array<string>|null    $operations    the `key_ops` of the JWK, or null when it has none
+     * @param string|null           $kid           the `kid` of the JWK, or null when it has none
+     * @param SignerInterface|null  $signer        what signs for this key, null for a public key
+     * @param array<string, string> $publicMembers the members of the public form that follow `kid`, as the JWK
+     *                                             writes them, empty for an `oct` key
      */
     private function __construct(
         private readonly Algorithm $algorithm,
         private readonly ?array $operations,
         private readonly ?string $kid,
-        private readonly bool $private,
-        private readonly string $secret = '',
+        private readonly VerifierInterface $verifier,
+        private readonly ?SignerInterface $signer,
         private readonly array $publicMembers = [],
-        private readonly ?\OpenSSLAsymmetricKey $publicKey = null,
-        private readonly ?\OpenSSLAsymmetricKey $privateKey = null,
     ) {}
 
     public static function fromJwk(string $jwk, ?string $algorithm): self
@@ -88,7 +78,7 @@ final class Key
 
     public function canSign(): bool
     {
-        return $this->private && $this->allows('sign');
+        return $this->signer !== null && $this->allows('sign');
     }
 
     public function canVerify(): bool
@@ -97,47 +87,49 @@ final class Key
     }
 
     /**
-     * @return string the raw bytes of the signature
+     * Refuses, with `key_cannot_sign`, a public key and a key whose `key_ops` do not allow it.
      */
-    public function sign(string $signingInput): string
+    public function assertCanSign(): void
     {
-        if (!$this->canSign()) {
-            throw new RefusalException(RefusalReason::KeyCannotSign, 'The key cannot sign.');
-        }
-
-        // Only an asymmetric key holds an OpenSSL key: an `oct` key signs with its secret.
-        if ($this->privateKey === null) {
-            return $this->hmac($signingInput);
-        }
-
-        return $this->jwsSignature($this->signedWithOpenSsl($signingInput, $this->privateKey));
+        $this->signer();
     }
 
-    public function verify(string $signingInput, string $signature): bool
+    /**
+     * Refuses, with `key_cannot_verify`, a key whose `key_ops` do not allow it.
+     */
+    public function assertCanVerify(): void
     {
         if (!$this->canVerify()) {
             throw new RefusalException(RefusalReason::KeyCannotVerify, 'The key cannot verify.');
         }
+    }
 
-        if ($this->publicKey === null) {
-            // Constant-time comparison (RFC 7518, section 3.2): never `===`.
-            return hash_equals($this->hmac($signingInput), $signature);
-        }
+    /**
+     * @return string the raw bytes of the signature
+     */
+    public function sign(string $signingInput): string
+    {
+        return $this->signer()->sign($signingInput);
+    }
 
-        $openSslSignature = $this->openSslSignature($signature);
+    public function verify(string $signingInput, string $signature): bool
+    {
+        $this->assertCanVerify();
 
-        return $openSslSignature !== null && $this->verifiedWithOpenSsl($signingInput, $openSslSignature);
+        return $this->verifier->verify($signingInput, $signature);
     }
 
     private static function fromOctJwk(Jwk $jwk, ?string $requested): self
     {
-        $secret = $jwk->bytes('k');
+        $bytes = $jwk->bytes('k');
         [$algorithm, $operations, $kid] = self::declaredUsage($jwk, $requested, 'oct');
-        if (\strlen($secret) < self::MINIMUM_SECRET_LENGTH) {
+        if (\strlen($bytes) < self::MINIMUM_SECRET_LENGTH) {
             throw new RefusalException(RefusalReason::WeakKey, 'The key is too short.');
         }
 
-        return new self($algorithm, $operations, $kid, true, $secret);
+        $secret = new HmacSecret($bytes);
+
+        return new self($algorithm, $operations, $kid, $secret, $secret);
     }
 
     private static function fromRsaJwk(Jwk $jwk, ?string $requested): self
@@ -159,13 +151,13 @@ final class Key
 
         // Built from n and e even for a private key: `openssl_verify` refuses a private RSA key built from its members.
         $pem = \sprintf("-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----", base64_encode(Der::rsaSubjectPublicKeyInfo($public['n'], $public['e'])));
-        $publicKey = self::acceptedByOpenSsl(openssl_pkey_get_public($pem));
+        $publicKey = new OpenSslPublicKey(self::acceptedByOpenSsl(openssl_pkey_get_public($pem)));
         // OpenSSL refuses no RSA key built from its members, even a wrong one: the signature checks it.
-        $privateKey = $private ? self::acceptedByOpenSsl(openssl_pkey_new(['rsa' => $components])) : null;
+        $privateKey = $private ? new OpenSslPrivateKey(self::acceptedByOpenSsl(openssl_pkey_new(['rsa' => $components])), $publicKey) : null;
 
         $publicMembers = ['n' => $jwk->string('n'), 'e' => $jwk->string('e')];
 
-        return new self($algorithm, $operations, $kid, $private, '', $publicMembers, $publicKey, $privateKey);
+        return new self($algorithm, $operations, $kid, $publicKey, $privateKey, $publicMembers);
     }
 
     /**
@@ -214,12 +206,13 @@ final class Key
         $d = $jwk->has('d') ? self::coordinate($jwk, 'd') : null;
         [$algorithm, $operations, $kid] = self::declaredUsage($jwk, $requested, 'EC');
         // Built from x and y even for a private key: OpenSSL accepts a d that does not match the point.
-        $publicKey = self::ecKey(['x' => $x, 'y' => $y]);
-        $privateKey = $d === null ? null : self::ecPrivateKey($publicKey, $d);
+        $point = self::ecKey(['x' => $x, 'y' => $y]);
+        $publicKey = new OpenSslPublicKey($point);
+        $privateKey = $d === null ? null : new EcdsaPrivateKey(new OpenSslPrivateKey(self::ecPrivateKey($point, $d), $publicKey));
 
         $publicMembers = ['crv' => self::CURVE, 'x' => $jwk->string('x'), 'y' => $jwk->string('y')];
 
-        return new self($algorithm, $operations, $kid, $d !== null, '', $publicMembers, $publicKey, $privateKey);
+        return new self($algorithm, $operations, $kid, new EcdsaPublicKey($publicKey), $privateKey, $publicMembers);
     }
 
     /**
@@ -247,7 +240,7 @@ final class Key
     private static function coordinate(Jwk $jwk, string $name): string
     {
         $bytes = $jwk->bytes($name);
-        if (\strlen($bytes) !== self::COORDINATE_LENGTH) {
+        if (\strlen($bytes) !== Der::P256_INTEGER_LENGTH) {
             throw new RefusalException(RefusalReason::MalformedKey, 'A member of the key does not have the length of the curve.');
         }
 
@@ -336,54 +329,13 @@ final class Key
         return Algorithm::tryFrom($name) ?? throw new RefusalException(RefusalReason::UnsupportedAlgorithm, 'The algorithm is not supported.');
     }
 
-    /**
-     * An asymmetric signature is verified with the public key before it is returned: a failure of
-     * `openssl_sign` and a signature that does not verify are the same refusal, the first one being unreachable alone.
-     */
-    private function signedWithOpenSsl(string $signingInput, \OpenSSLAsymmetricKey $privateKey): string
+    private function signer(): SignerInterface
     {
-        $signature = openssl_sign($signingInput, $written, $privateKey, \OPENSSL_ALGO_SHA256) ? $written : null;
-        if (!\is_string($signature) || !$this->verifiedWithOpenSsl($signingInput, $signature)) {
-            throw new RefusalException(RefusalReason::InvalidKey, 'The key produces a signature that does not verify.');
+        if ($this->signer === null || !$this->allows('sign')) {
+            throw new RefusalException(RefusalReason::KeyCannotSign, 'The key cannot sign.');
         }
 
-        return $signature;
-    }
-
-    /**
-     * Any other result of `openssl_verify` than 1, an error included, is a mismatch. Unlike `verify`, it
-     * ignores `key_ops`: the check of a signature just produced is not a use of the key.
-     */
-    private function verifiedWithOpenSsl(string $signingInput, string $signature): bool
-    {
-        return $this->publicKey !== null && openssl_verify($signingInput, $signature, $this->publicKey, \OPENSSL_ALGO_SHA256) === 1;
-    }
-
-    /**
-     * The signature of JWS from the one that `openssl_sign` writes: R‖S rather than DER for `ES256`.
-     */
-    private function jwsSignature(string $openSslSignature): string
-    {
-        return $this->algorithm === Algorithm::ES256 ? Der::ecdsaSignatureToRaw($openSslSignature) : $openSslSignature;
-    }
-
-    /**
-     * The signature that `openssl_verify` reads from the one of JWS, or null for an `ES256` signature that is not
-     * 64 bytes long. The length is checked before the conversion: `Der::integer()` would drop a leading
-     * zero byte of S in a longer signature, which could then verify.
-     */
-    private function openSslSignature(string $jwsSignature): ?string
-    {
-        if ($this->algorithm !== Algorithm::ES256) {
-            return $jwsSignature;
-        }
-
-        return \strlen($jwsSignature) === self::ECDSA_SIGNATURE_LENGTH ? Der::rawToEcdsaSignature($jwsSignature) : null;
-    }
-
-    private function hmac(string $signingInput): string
-    {
-        return hash_hmac('sha256', $signingInput, $this->secret, true);
+        return $this->signer;
     }
 
     private function allows(string $operation): bool

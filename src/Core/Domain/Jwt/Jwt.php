@@ -18,9 +18,7 @@ final class Jwt
 
     public static function sign(string $type, string $claimsJson, Key $key): string
     {
-        if (!$key->canSign()) {
-            throw new RefusalException(RefusalReason::KeyCannotSign, 'The key cannot sign.');
-        }
+        $key->assertCanSign();
 
         if (preg_match(self::TYPE, $type) !== 1) {
             throw new RefusalException(RefusalReason::InvalidType, 'The type is not made of the allowed characters.');
@@ -43,9 +41,7 @@ final class Jwt
      */
     public static function verify(string $token, Key $key, Expectations $expectations, int $now): DecodedJwt
     {
-        if (!$key->canVerify()) {
-            throw new RefusalException(RefusalReason::KeyCannotVerify, 'The key cannot verify.');
-        }
+        $key->assertCanVerify();
 
         $jws = Jws::verify($token, $key);
         if (!self::hasTheExpectedType($jws->header, $expectations->type)) {
