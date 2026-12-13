@@ -80,6 +80,7 @@ cd .. && rm -rf my-app-2
 | `make deptrac` | Règles d'architecture |
 | `make lint-container` | Lint du container de production |
 | `make openapi` / `make openapi-check` / `make openapi-lint` | Générer, vérifier et linter `openapi.yaml` |
+| `make composer-audit` | Échec si un paquet de `composer.lock` a une faille connue ou est abandonné |
 | `make ci` | Tout le gate qualité, comme la CI |
 
 ## À savoir

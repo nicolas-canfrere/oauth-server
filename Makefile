@@ -39,6 +39,9 @@ vendor: composer.json composer.lock
 composer-update: ## Composer update. Exemple make composer-update R="symfony/runtime symfony/mime"
 	$(COMPOSER_CLI) update --ignore-platform-reqs --no-scripts $(R)
 
+composer-audit: ## Fail if a locked package has a known vulnerability or is abandoned
+	$(COMPOSER_CLI) audit --locked
+
 ##@ CLI
 composer-cli: ## Composer runtime. See https://getcomposer.org/doc/03-cli.md
 	$(COMPOSER_CLI) /bin/sh
@@ -143,4 +146,4 @@ mutation: ## Run `make crap`, then mutation testing with Infection (100% MSI), f
 		exit $$status'
 
 ##@ Quality gate
-ci: check-format static-code-analysis deptrac lint-container openapi-check openapi-lint mutation ## Run the whole quality gate
+ci: check-format static-code-analysis deptrac lint-container openapi-check openapi-lint composer-audit mutation ## Run the whole quality gate
