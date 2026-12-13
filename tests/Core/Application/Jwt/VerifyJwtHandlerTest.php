@@ -9,6 +9,9 @@ use App\Core\Application\Jwt\VerifyJwtQuery;
 use App\Tests\Support\Jwt\RefusalCaptureTrait;
 use App\Tests\Support\Jwt\RfcVectors;
 use App\Tests\Support\Jwt\TokenForge;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
@@ -807,9 +810,61 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame($expected, $refusal->reason);
     }
 
-    private static function handler(int $now = self::NOW): VerifyJwtHandler
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function refusalsToLog(): iterable
     {
-        return new VerifyJwtHandler(new MockClock(new \DateTimeImmutable('@' . $now)));
+        $token = RfcVectors::token('rfc7515-a1');
+        [$header, , $signature] = explode('.', $token);
+
+        yield 'claims of the signed token replaced' => [TokenForge::fromParts($header, RfcVectors::b64('{"iss":"eve"}'), $signature), 'HS256', 'invalid_signature'];
+        yield 'other type' => [TokenForge::hs256('rfc7515-a1', '{"alg":"HS256","typ":"at+jwt"}', '{"iss":"eve"}'), 'HS256', 'unexpected_type'];
+        yield 'oct key loaded with RS256' => [$token, 'RS256', 'key_algorithm_mismatch'];
+    }
+
+    #[Test]
+    #[DataProvider('refusalsToLog')]
+    public function it_should_log_a_refusal_once_at_the_info_level_with_its_reason_and_without_the_token_the_key_or_a_claim(string $token, string $algorithm, string $expected): void
+    {
+        // GIVEN
+        $logs = new TestHandler();
+        $handler = self::handler(logs: $logs);
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(new VerifyJwtQuery($token, self::keyHs(), $algorithm, 'JWT', null, null, false)));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+        $records = $logs->getRecords();
+        self::assertCount(1, $records);
+        self::assertSame(Level::Info, $records[0]->level);
+        self::assertSame(['reason' => $expected], $records[0]->context);
+        $written = $records[0]->message . json_encode($records[0]->context, \JSON_THROW_ON_ERROR);
+        $secret = RfcVectors::jwk('rfc7515-a1')['k'];
+        self::assertIsString($secret);
+        self::assertStringNotContainsString($token, $written);
+        self::assertStringNotContainsString($secret, $written);
+        self::assertStringNotContainsString('eve', $written);
+    }
+
+    #[Test]
+    public function it_should_not_log_a_verified_jwt(): void
+    {
+        // GIVEN
+        $logs = new TestHandler();
+        $handler = self::handler(1300819379, $logs);
+
+        // WHEN
+        $handler(new VerifyJwtQuery(RfcVectors::token('rfc7515-a1'), self::keyHs(), 'HS256', 'JWT', 'joe', null));
+
+        // THEN
+        self::assertSame([], $logs->getRecords());
+    }
+
+    private static function handler(int $now = self::NOW, TestHandler $logs = new TestHandler()): VerifyJwtHandler
+    {
+        return new VerifyJwtHandler(new MockClock(new \DateTimeImmutable('@' . $now)), new Logger('app', [$logs]));
     }
 
     private static function query(string $token, ?string $jwk = null, string $type = 'JWT', ?string $issuer = null, ?string $audience = null): VerifyJwtQuery

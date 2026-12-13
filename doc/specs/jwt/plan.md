@@ -608,7 +608,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: les quatorze étapes du CON-04 sont appliquées dans l'ordre, et `make mutation` passe.
 
 ### T10 — Un refus de vérification est journalisé
-- Status: todo
+- Status: done
 - Implements: INV-55, INV-56, DEC-22, SC-41
 - Files: modify `src/Core/Application/Jwt/VerifyJwtHandler.php`,
   `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
@@ -623,8 +623,8 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   - SC-41, « Aucun log sans refus » : instant courant 1300819379, `$logs->getRecords()` est vide.
 - Steps:
   1. Écris les tests et adapte la construction du handler. Run
-     `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : fail, le constructeur n'accepte
-     pas de second argument.
+     `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : fail, aucun
+     log n'est écrit (PHP ignore un argument en trop passé à un constructeur).
   2. `VerifyJwtHandler` : constructeur `(private ClockInterface $clock, private LoggerInterface $logger)` avec
      `Psr\Log\LoggerInterface`. Pour toute `RefusalException`, venue de la clé, des attentes ou du jeton, il
      écrit un log `info` dont le message est un texte fixe en anglais et le contexte `['reason' => <motif>]`,
