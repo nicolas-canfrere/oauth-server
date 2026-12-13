@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Support\Jwt;
+
+/**
+ * Makes tokens without going through `src/`: the tests compare the code with an independent writing of the format.
+ */
+final class TokenForge
+{
+    /**
+     * Signs the header and the payload with the HMAC SHA-256 of the `k` of the vector.
+     */
+    public static function hs256(string $vector, string $headerJson, string $payload): string
+    {
+        $signingInput = RfcVectors::b64($headerJson) . '.' . RfcVectors::b64($payload);
+        $signature = hash_hmac('sha256', $signingInput, self::secret($vector), true);
+
+        return $signingInput . '.' . RfcVectors::b64($signature);
+    }
+
+    public static function fromParts(string $headerPart, string $payloadPart, string $signaturePart): string
+    {
+        return $headerPart . '.' . $payloadPart . '.' . $signaturePart;
+    }
+
+    private static function secret(string $vector): string
+    {
+        $k = RfcVectors::jwk($vector)['k'] ?? null;
+        if (!\is_string($k)) {
+            throw new \UnexpectedValueException(\sprintf('The vector "%s" has no secret.', $vector));
+        }
+
+        return base64_decode(strtr($k, '-_', '+/'), true) ?: throw new \UnexpectedValueException(\sprintf('The secret of the vector "%s" is not base64url.', $vector));
+    }
+}

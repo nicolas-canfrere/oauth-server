@@ -318,7 +318,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: les tests passent, aucune méthode n'a un CRAP ≥ 9, et `make mutation` rend 100 % de MSI.
 
 ### T03 — Signer et vérifier en `HS256`
-- Status: todo
+- Status: done
 - Implements: INV-13, INV-17 (`HS256`), INV-27 (`HS256`), INV-12, RFC7518-3.2-2 (spec §4.1, DEC-24), SC-02, SC-15
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php` ; create
   `tests/Support/Jwt/TokenForge.php`

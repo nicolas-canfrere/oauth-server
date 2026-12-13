@@ -18,6 +18,7 @@ final class Key
      */
     private function __construct(
         private readonly Algorithm $algorithm,
+        private readonly string $secret,
         private readonly ?array $operations,
     ) {}
 
@@ -40,7 +41,7 @@ final class Key
             throw new RefusalException(RefusalReason::WeakKey, 'The key is too short.');
         }
 
-        return new self($bound, $operations);
+        return new self($bound, $secret, $operations);
     }
 
     public function algorithm(): Algorithm
@@ -56,6 +57,28 @@ final class Key
     public function canVerify(): bool
     {
         return $this->allows('verify');
+    }
+
+    /**
+     * @return string the raw bytes of the signature
+     */
+    public function sign(string $signingInput): string
+    {
+        if (!$this->canSign()) {
+            throw new RefusalException(RefusalReason::KeyCannotSign, 'The key cannot sign.');
+        }
+
+        return $this->hmac($signingInput);
+    }
+
+    public function verify(string $signingInput, string $signature): bool
+    {
+        if (!$this->canVerify()) {
+            throw new RefusalException(RefusalReason::KeyCannotVerify, 'The key cannot verify.');
+        }
+
+        // Constant-time comparison (RFC7518-3.2-2, DEC-24): never `===`.
+        return hash_equals($this->hmac($signingInput), $signature);
     }
 
     /**
@@ -104,6 +127,11 @@ final class Key
     private static function supported(string $name): Algorithm
     {
         return Algorithm::tryFrom($name) ?? throw new RefusalException(RefusalReason::UnsupportedAlgorithm, 'The algorithm is not supported.');
+    }
+
+    private function hmac(string $signingInput): string
+    {
+        return hash_hmac('sha256', $signingInput, $this->secret, true);
     }
 
     private function allows(string $operation): bool

@@ -266,6 +266,126 @@ final class KeyTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{string}>
+     */
+    public static function hs256Vectors(): iterable
+    {
+        yield 'rfc7515-a1' => ['rfc7515-a1'];
+        yield 'rfc7520-44' => ['rfc7520-44'];
+    }
+
+    #[Test]
+    #[DataProvider('hs256Vectors')]
+    public function it_should_reproduce_the_published_hs256_signature_of_a_vector(string $vector): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson($vector), 'HS256');
+        [$header, $payload, $signature] = explode('.', RfcVectors::token($vector));
+
+        // WHEN
+        $signed = $key->sign($header . '.' . $payload);
+
+        // THEN
+        self::assertSame($signature, RfcVectors::b64($signed));
+    }
+
+    #[Test]
+    public function it_should_ignore_an_unknown_member_of_the_jwk(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1', ['x5u' => 'https://attacker.example/key', 'foo' => ['bar' => 1]]), 'HS256');
+        [$header, $payload, $signature] = explode('.', RfcVectors::token('rfc7515-a1'));
+
+        // WHEN
+        $signed = $key->sign($header . '.' . $payload);
+
+        // THEN
+        self::assertSame(Algorithm::HS256, $key->algorithm());
+        self::assertSame($signature, RfcVectors::b64($signed));
+    }
+
+    #[Test]
+    public function it_should_accept_the_published_signature_of_its_signing_input(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1'), 'HS256');
+        [$signingInput, $signature] = self::signedVector('rfc7515-a1');
+
+        // WHEN
+        $verified = $key->verify($signingInput, $signature);
+
+        // THEN
+        self::assertTrue($verified);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function mismatchedSignatures(): iterable
+    {
+        [$signingInput, $signature] = self::signedVector('rfc7515-a1');
+
+        yield 'one byte of the signing input changed' => [substr_replace($signingInput, 'f', 0, 1), $signature];
+        yield 'the signature cut to its first 31 bytes' => [$signingInput, substr($signature, 0, 31)];
+        yield 'an empty signature' => [$signingInput, ''];
+    }
+
+    #[Test]
+    #[DataProvider('mismatchedSignatures')]
+    public function it_should_reject_a_signature_that_does_not_match_its_signing_input(
+        string $signingInput,
+        string $signature,
+    ): void {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1'), 'HS256');
+
+        // WHEN
+        $verified = $key->verify($signingInput, $signature);
+
+        // THEN
+        self::assertFalse($verified);
+    }
+
+    #[Test]
+    public function it_should_refuse_to_sign_with_a_key_whose_key_ops_do_not_allow_it(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['verify']]), 'HS256');
+
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => $key->sign('a.b'));
+
+        // THEN
+        self::assertSame(RefusalReason::KeyCannotSign, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_refuse_to_verify_with_a_key_whose_key_ops_do_not_allow_it(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['sign']]), 'HS256');
+        [$signingInput, $signature] = self::signedVector('rfc7515-a1');
+
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => $key->verify($signingInput, $signature));
+
+        // THEN
+        self::assertSame(RefusalReason::KeyCannotVerify, $refusal->reason);
+    }
+
+    /**
+     * Splits the JWS of the vector into its signing input and the raw bytes of its signature.
+     *
+     * @return array{string, string}
+     */
+    private static function signedVector(string $vector): array
+    {
+        [$header, $payload, $signature] = explode('.', RfcVectors::token($vector));
+
+        return [$header . '.' . $payload, base64_decode(strtr($signature, '-_', '+/'), true) ?: ''];
+    }
+
+    /**
      * @param array<string, mixed> $set
      */
     private static function variant(array $set): string
