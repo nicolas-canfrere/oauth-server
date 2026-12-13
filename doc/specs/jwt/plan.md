@@ -35,7 +35,7 @@ PHP et Composer ne tournent qu'en conteneur : tout passe par `make`.
 
 | Level | Location | Covers |
 |---|---|---|
-| Unitaire, domaine | `tests/Core/Domain/Jwt/` | INV-01 à INV-12, INV-14, INV-17, INV-18, INV-27, INV-40 (chargement), INV-54 ; SC-01, SC-02, SC-04, SC-09 à SC-15, SC-17 |
+| Unitaire, domaine | `tests/Core/Domain/Jwt/` | INV-01 à INV-12, INV-14, INV-17, INV-18, INV-23 (décodage base64url), INV-27, INV-40 (chargement), INV-54 ; SC-01, SC-02, SC-04, SC-09 à SC-15, SC-17 |
 | Cas d'usage, par le handler | `tests/Core/Application/Jwt/` | INV-13, INV-16, INV-19 à INV-41, INV-55, INV-56 ; SC-03, SC-05 à SC-08, SC-16, SC-19 à SC-36, SC-41, SC-42 |
 | Commande console, avec le conteneur de test | `tests/UserInterface/Cli/` | INV-15, INV-50 à INV-53, INV-55 (canal `app`) ; SC-18, SC-38, SC-39, SC-40, SC-41 |
 
@@ -50,7 +50,8 @@ Ces règles valent pour chaque tâche. Une tâche ne les répète pas.
 
 - Forme imposée par `CONTRIBUTING.md:23-27` : attribut `#[Test]`, nom en snake_case qui commence par `it_should_`,
   blocs `// GIVEN`, `// WHEN` (une seule action), `// THEN`. Modèle :
-  `tests/Shared/UserInterface/Http/ReadinessControllerTest.php`.
+  `tests/Shared/UserInterface/Http/ReadinessControllerTest.php`. Un test sans préparation n'a pas de bloc
+  `// GIVEN` : ne recopie pas un argument de `#[DataProvider]` dans une variable pour en créer un.
 - Un « Scenario Outline » de la spec devient une méthode de test avec `#[DataProvider('…')]`, un jeu de données
   nommé par ligne de la table « Examples ». Les lignes « accepté » et les lignes « refus » d'une même table vont
   dans deux méthodes différentes, qui portent le même `#[Group]`.
@@ -183,7 +184,7 @@ doubles de ports (`tests/TestDoubles/`), et ces trois fichiers n'en sont pas. Il
 Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes it.
 
 ### T01 — Dépendances et base64url strict
-- Status: todo
+- Status: done
 - Implements: DEC-12, INV-23 (le décodage strict sur lequel il repose), spec §4.2
 - Files: modify `composer.json`, `composer.lock`, `symfony.lock` et `config/reference.php` (ces deux derniers
   seulement si Composer ou Symfony les réécrivent) ; create `src/Core/Domain/Jwt/Base64Url.php`,
