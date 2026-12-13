@@ -16,9 +16,10 @@ use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
- * Verifies a JWT (CON-02). The command checks itself that the key, the type, the token, the issuer and the audience
- * are given: Symfony Console declares them optional, so that a missing one is refused with the reason
- * `invalid_usage` (INV-53). The command has no clock: only the handler reads the current instant.
+ * Verifies a JWT (CON-02). The command checks itself that the key, the type and the token are given, and that exactly
+ * one of `--iss` and `--no-iss`, and exactly one of `--aud` and `--no-aud`, are given: Symfony Console declares them
+ * optional, so that a missing one is refused with the reason `invalid_usage` (INV-53). The command has no clock: only
+ * the handler reads the current instant.
  */
 #[AsCommand(name: 'app:jwt:verify', description: 'Verifies a JWT with a JWK')]
 final class VerifyJwtConsoleCommand extends Command

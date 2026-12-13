@@ -1030,3 +1030,128 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
      `make openapi-check`, `make openapi-lint`, `make composer-audit`, `make mutation`. Expected : pass.
 - Done when: un JWT signé par `app:jwt:sign` est accepté par `app:jwt:verify` avec la clé correspondante et
   refusé avec une autre, et tous les checks de « Commands » passent.
+
+### T19 — Nettoyage de `src/` : les constats Minor des relectures
+- Status: done
+- Implements: aucun identifiant nouveau. Demandée par Nicolas après le build : appliquer les constats Minor que les
+  relectures de T01 à T18 ont laissés ouverts. Aucun comportement ne change.
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `src/Core/Domain/Jwt/Der.php`, `src/Core/Domain/Jwt/Jwt.php`,
+  `src/UserInterface/Cli/VerifyJwtConsoleCommand.php`
+- Read first: les quatre fichiers, en entier ; `tests/Core/Domain/Jwt/KeyTest.php` et `DerTest.php` pour savoir
+  ce qui est épinglé
+- Test first: aucun test nouveau. C'est un refactor : `make test` passe avant et après, sans modifier un seul
+  fichier de `tests/`. Si un point de la liste ne peut pas se faire sans changer un test ou un comportement, ne
+  le fais pas et dis-le dans ton rapport.
+- Steps:
+  1. Run `make test`. Expected : pass.
+  2. Applique chaque point ci-dessous. Un point déjà réglé par une tâche précédente se saute : dis-le.
+     - `Key.php`, `fromOctJwk`, `fromRsaJwk`, `fromEcJwk`, `declaredUsage`, `operations`, `checkUsage` : le
+       paramètre nommé `$members` contient un `Jwk`. Renomme-le `$jwk`.
+     - `Key.php`, `built()` : le nom ne dit pas ce que fait la méthode. Renomme-la pour dire qu'elle rend la
+       valeur d'OpenSSL ou refuse avec `invalid_key` quand OpenSSL rend `false`, et corrige son docblock : il
+       dit « le seul endroit » alors que la méthode sert plusieurs appels.
+     - `Key.php`, `fromEcJwk` et `ecPrivateKey` : les deux appels `openssl_pkey_new(['ec' => ['curve_name' => …]])`
+       répètent la même mise en place. Sors-la dans une méthode privée.
+     - `Key.php`, `fromEcJwk` : l'appel `…->string('crv');` dont la valeur est jetée ne sert qu'à refuser un
+       `crv` absent ou qui n'est pas une chaîne (CON-04, étape 3). Dis-le par un commentaire d'une ligne.
+     - `Key.php`, `fromRsaJwk` : même chose pour l'appel `self::rsaInteger(…, 'e');` dont la valeur est jetée.
+     - `Key.php`, `verifiedWithOpenSsl` : la condition `$this->publicKey !== null &&` ne peut jamais être
+       fausse. Passe la clé publique en paramètre, comme `signedWithOpenSsl` reçoit la clé privée, et retire la
+       condition.
+     - `Key.php`, `signedWithOpenSsl` : `openssl_sign(…) ? $written : null` écrit une branche pour le seul
+       échec d'`openssl_sign`. Écris une seule condition, qui refuse avec `invalid_key` quand `openssl_sign`
+       rend `false` ou que la vérification ne rend pas 1. Si PHPStan `max` refuse toute écriture sans cette
+       branche, garde le code actuel et dis-le.
+     - `Key.php`, `sign` et `verify` : la décision « `ES256` » est écrite à trois endroits (conversion dans
+       `sign`, test inversé puis branche dans `verify`). Regroupe la conversion DER ↔ R‖S dans des méthodes
+       privées nommées. Le contrôle de longueur d'INV-28 reste avant la conversion.
+     - `Key.php`, `verify`, commentaire du contrôle de longueur `ES256` : dis le cas qu'il protège. Une
+       signature de plus de 64 octets perdrait un octet nul de tête de S dans `Der::integer()`, et pourrait se
+       vérifier : la longueur se contrôle donc avant la conversion (INV-28).
+     - `Key.php`, docblock du constructeur : aligne les lignes `@param` sur une seule largeur.
+     - `Der.php`, `ecdsaSignatureToRaw` : S est lu comme « tout ce qui suit », sans lire son octet de longueur.
+       Dis dans le docblock que l'entrée est exactement la sortie d'`openssl_sign`, deux entiers sans octet en
+       trop.
+     - `Der.php`, `length` : son docblock donne une formule générale que le code ne tient pas pour une
+       longueur 0. Dis dans le docblock que la longueur n'est jamais 0 ici. N'ajoute pas de branche.
+     - `Jwt.php` : si une condition mêle `||` et `&&` sans parenthèses (par exemple
+       `\is_int($value) || \is_float($value) && is_finite($value)`), ajoute les parenthèses. Même chose dans `Key::bind`.
+     - `VerifyJwtConsoleCommand.php`, docblock de la classe : il dit que la commande contrôle que l'émetteur
+       et l'audience « sont donnés ». Écris la règle réelle : la clé, le type et le jeton sont donnés ;
+       exactement un de `--iss` et `--no-iss`, et exactement un de `--aud` et `--no-aud`.
+  3. Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make lint-container`,
+     `make mutation`. Expected : pass, MSI 100 %.
+- Résultat : deux points laissés tels quels. `verifiedWithOpenSsl` garde `$this->publicKey !== null &&` : passer
+  la clé en paramètre demande de rétrécir un type nullable dans `sign`, ce qui crée une branche inatteignable ou
+  un mutant survivant. `signedWithOpenSsl` garde `openssl_sign(…) ? $written : null` : PHPStan `max` refuse
+  l'écriture en une seule condition, `$signature` y étant `mixed`.
+- Done when: `git diff --stat` ne montre que les quatre fichiers, `make test` passe sans changement dans `tests/`,
+  et `make mutation` rend 100 % de MSI.
+
+### T20 — Nettoyage de `tests/` : les constats Minor des relectures
+- Status: todo
+- Implements: aucun identifiant nouveau, sauf INV-04 pour le cas « clé `EC` sans `y` ». Demandée par Nicolas
+  après le build : appliquer les constats Minor que les relectures de T01 à T18 ont laissés ouverts dans les
+  tests. `src/` ne change pas.
+- Files: modify `tests/Support/Jwt/RfcVectors.php`, `tests/Support/Jwt/RefusalCaptureTrait.php`,
+  `tests/Core/Domain/Jwt/Base64UrlTest.php`, `tests/Core/Domain/Jwt/KeyTest.php`,
+  `tests/Core/Domain/Jwt/DerTest.php`, `tests/Core/Domain/Jwt/JwsTest.php`,
+  `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`,
+  `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`, `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php`
+- Read first: `CONTRIBUTING.md:21-27` — forme d'un test ; les dix fichiers ; spec §4.1 « Clés des tests »
+- Test first: les cas nouveaux ci-dessous. Tous passent avant tout changement de `src/` : `src/` ne change pas.
+  - `KeyTest`, JWK mal formée (INV-04) : la JWK `rfc7515-a3` sans `y`, chargée avec `ES256` → `malformed_key`,
+    à côté des jeux « sans `x` » et « sans `crv` ».
+  - `DerTest` : pour chaque ligne de SC-04, `Der::rawToEcdsaSignature(Der::ecdsaSignatureToRaw($der))` rend
+    `$der` (l'aller-retour enchaîné, en plus des deux sens déjà testés).
+  - `SignJwtHandlerTest`, test de la clé RSA dont le `d` est faux (SC-42) : affirme aussi que la clé chargée
+    est liée à `RS256` (`Algorithm::RS256 === $key->algorithm()`), pas seulement qu'elle peut signer.
+  - `VerifyJwtConsoleCommandTest`, test du log d'un refus (INV-55) : affirme qu'il y a exactement un
+    enregistrement du canal `app`, pas « au moins un ».
+  - `SignJwtConsoleCommandTest` et `VerifyJwtConsoleCommandTest` (INV-53, « fichier de clé illisible ») : un
+    fichier de clé temporaire passé en `chmod 0000` → code 1, `invalid_usage:` en tête de la sortie d'erreur.
+    Ajoute ce test seulement si le processus de test n'est pas `root` dans le conteneur (un `chmod` n'arrête pas
+    `root`) : vérifie-le avec `make sh` puis `id -u`, ou une commande équivalente. S'il est `root`, n'ajoute
+    pas le test et dis-le dans ton rapport.
+- Steps:
+  1. Run `make test`. Expected : pass.
+  2. Ajoute les cas de « Test first ». Run `make test`. Expected : pass.
+  3. Applique chaque point ci-dessous. Un point déjà réglé se saute : dis-le. Aucun test ne porte d'identifiant
+     de la spec ou du plan, ni dans son nom, ni en attribut, ni en commentaire.
+     - `Base64UrlTest` : les trois tests ont un bloc `// GIVEN` qui ne fait que recopier l'argument du data
+       provider (`$input = $bytes;`). Retire ces blocs et passe l'argument directement à l'action du `// WHEN`.
+     - `RfcVectors` : rends publique la lecture des octets d'un membre d'une JWK de vecteur (décodage
+       base64url), et ajoute la lecture du membre tel qu'il est écrit. Sers-t'en partout où un test refait ce
+       décodage à la main : `KeyTest::ecMember`, `KeyTest::rsaMember`, `KeyTest::writtenMember`,
+       `DerTest::bytes`, l'aide `payload` de `JwsTest`, l'aide `rsaJwkWithWrongD` de `SignJwtHandlerTest`. Retire
+       les aides devenues inutiles.
+     - `RfcVectors` et `KeyTest` : retire les gardes et les replis qu'aucun vecteur ne peut atteindre (par
+       exemple `\is_string($k) ? … : ''`). Quand PHPStan demande un type, affirme-le avec `self::assertIsString`
+       dans un test, ou lève `\UnexpectedValueException` dans une aide : pas de valeur de repli silencieuse.
+     - `KeyTest::signedVector` : un décodage raté de la signature du vecteur devient `''`. Lève
+       `\UnexpectedValueException`, comme `TokenForge::secret()`.
+     - `KeyTest` : le découpage `explode('.', RfcVectors::token(…))` est écrit plusieurs fois. Garde-le à un
+       seul endroit.
+     - `KeyTest` : `it_should_refuse_a_key_whose_type_or_usage_is_not_supported` couvre surtout des refus
+       `malformed_key`. Renomme-le `it_should_refuse_a_key_whose_type_usage_or_operations_are_invalid`.
+     - `RefusalCaptureTrait` : `captureJwtRefusal` recopie le corps de `captureRefusal`. Garde un seul corps,
+       dans une méthode privée qui reçoit la classe attendue ; les deux méthodes publiques l'appellent et
+       gardent leur type de retour.
+     - `VerifyJwtHandlerTest` : renomme
+       `it_should_require_the_expiration_and_allow_a_30_second_leeway_unless_the_query_says_otherwise` en
+       `it_should_default_to_an_expiration_requirement_and_a_30_second_leeway`.
+     - `VerifyJwtHandlerTest::timedQuery` : la même `VerifyJwtQuery` est construite dans les deux branches
+       d'un ternaire. Construis-la une fois, avec `$leeway ?? VerifyJwtQuery::DEFAULT_LEEWAY`.
+     - `VerifyJwtHandlerTest::handler` : le paramètre `$logs` a `new TestHandler()` pour valeur par défaut.
+       Ajoute un commentaire d'une ligne : les tests qui ne lisent pas le log écrivent dans un handler jeté.
+     - `DerTest`, cas des modules RSA de 2, 127 et 128 octets : ils construisent des clés avec
+       `openssl_pkey_new` à partir de membres inventés, ce que la spec §4.1 « Clés des tests » interdit. Garde
+       les trois cas, mais compare le résultat de `Der::rsaSubjectPublicKeyInfo` à une valeur attendue écrite
+       en hexadécimal dans le test. Retire tout appel à `openssl_pkey_new` et `openssl_pkey_get_details` de
+       `DerTest`. La comparaison au PEM public de `rfc7515-a2`, qui passe par `RfcVectors`, reste.
+     - `SignJwtConsoleCommandTest`, ligne `absent key file` : le chemin relatif `absent.json` dépend du
+       dossier courant. Utilise le chemin d'un fichier temporaire créé puis supprimé.
+  4. Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected :
+     pass, MSI 100 %, et `grep -rnE "Group\('|SC-[0-9]|INV-[0-9]|DEC-[0-9]" tests/` ne rend rien.
+- Done when: `git diff --stat` ne montre que des fichiers de `tests/`, `make mutation` rend 100 % de MSI, et
+  `grep -rn "openssl_pkey_new" tests/Core` ne rend rien.

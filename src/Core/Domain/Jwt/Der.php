@@ -23,6 +23,10 @@ final class Der
 
     private const int LONG_FORM = 0x80;
 
+    /**
+     * The input is exactly the output of `openssl_sign`, two integers and no byte in excess: S is read as all the
+     * bytes that follow its length.
+     */
     public static function ecdsaSignatureToRaw(string $der): string
     {
         $rLength = \ord($der[3]);
@@ -76,7 +80,7 @@ final class Der
 
     /**
      * The short form below 128: one byte. Above: the long form, 0x80 plus the number of bytes of the length, then
-     * these bytes.
+     * these bytes. The length is never 0 here: every element written has some content.
      */
     private static function length(int $length): string
     {

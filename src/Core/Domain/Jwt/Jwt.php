@@ -169,7 +169,7 @@ final class Jwt
         return match ($name) {
             'iss', 'sub', 'jti' => \is_string($value),
             'aud' => self::isAudience($value),
-            'exp', 'nbf', 'iat' => \is_int($value) || \is_float($value) && is_finite($value),
+            'exp', 'nbf', 'iat' => \is_int($value) || (\is_float($value) && is_finite($value)),
             default => true,
         };
     }
