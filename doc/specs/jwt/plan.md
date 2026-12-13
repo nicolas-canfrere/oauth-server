@@ -484,7 +484,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   motif attendu, et `make mutation` passe.
 
 ### T06 — Contrôles de l'en-tête : `alg`, `kid`, `crit`
-- Status: todo
+- Status: done
 - Implements: INV-24, INV-25, INV-26, INV-29, INV-30, CON-04 (« Vérifier un JWT », étapes 4 à 6), DEC-02, DEC-16,
   DEC-23, SC-07, SC-22, SC-23, SC-24, SC-26, SC-27
 - Files: modify `src/Core/Domain/Jwt/Jws.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`

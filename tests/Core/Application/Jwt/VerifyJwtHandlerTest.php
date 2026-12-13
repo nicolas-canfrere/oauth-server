@@ -93,10 +93,140 @@ final class VerifyJwtHandlerTest extends TestCase
         $handler = self::handler();
 
         // WHEN
-        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(TokenForge::hs256('rfc7515-a1', $header, '{}'))));
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithHeader($header))));
 
         // THEN
         self::assertSame('malformed_token', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function headersWithoutAStringAlgOrWithANonStringKid(): iterable
+    {
+        yield 'no alg' => ['{"typ":"JWT"}'];
+        yield 'alg that is a number' => ['{"alg":256,"typ":"JWT"}'];
+        yield 'kid that is a number' => ['{"alg":"HS256","typ":"JWT","kid":7}'];
+    }
+
+    #[Test]
+    #[DataProvider('headersWithoutAStringAlgOrWithANonStringKid')]
+    public function it_should_refuse_a_token_whose_header_has_no_string_alg_or_a_kid_that_is_not_a_string(string $header): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithHeader($header))));
+
+        // THEN
+        self::assertSame('malformed_token', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function headersWithACriticalParameter(): iterable
+    {
+        yield 'crit exp' => ['{"alg":"HS256","typ":"JWT","crit":["exp"],"exp":1363284000}'];
+        yield 'crit b64' => ['{"alg":"HS256","typ":"JWT","crit":["b64"],"b64":false}'];
+        yield 'crit jku' => ['{"alg":"HS256","typ":"JWT","crit":["jku"],"jku":"https://a.example"}'];
+        yield 'empty crit' => ['{"alg":"HS256","typ":"JWT","crit":[]}'];
+        yield 'crit that is a string' => ['{"alg":"HS256","typ":"JWT","crit":"exp"}'];
+        yield 'crit that is null' => ['{"alg":"HS256","typ":"JWT","crit":null}'];
+    }
+
+    #[Test]
+    #[DataProvider('headersWithACriticalParameter')]
+    public function it_should_refuse_a_token_whose_header_carries_crit_whatever_its_value(string $header): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithHeader($header))));
+
+        // THEN
+        self::assertSame('unsupported_critical_parameter', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function headersWithTheAlgorithmOfTheKey(): iterable
+    {
+        yield 'alg HS256' => [self::HEADER];
+        yield 'exp without crit' => ['{"alg":"HS256","typ":"JWT","exp":1363284000}'];
+        yield 'ignored parameters' => [
+            '{"alg":"HS256","typ":"JWT","kid":"k1","cty":"JWT",' . self::keyParameters() . ',"foo":{"bar":[1]}}',
+        ];
+        yield 'duplicate alg whose last value is HS256' => ['{"alg":"none","alg":"HS256","typ":"JWT"}'];
+    }
+
+    #[Test]
+    #[DataProvider('headersWithTheAlgorithmOfTheKey')]
+    public function it_should_accept_a_token_whose_header_has_the_algorithm_of_the_key_and_no_crit(string $header): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $jwt = $handler(self::query(self::signedWithHeader($header)));
+
+        // THEN
+        self::assertSame($header, $jwt->headerJson);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function tokensWithAnotherAlgorithm(): iterable
+    {
+        yield 'alg hs256' => [self::signedWithHeader('{"alg":"hs256","typ":"JWT"}')];
+        yield 'alg HS512' => [self::signedWithHeader('{"alg":"HS512","typ":"JWT"}')];
+        yield 'alg RS256' => [self::signedWithHeader('{"alg":"RS256","typ":"JWT"}')];
+        yield 'alg NONE' => [self::signedWithHeader('{"alg":"NONE","typ":"JWT"}')];
+        yield 'alg none with an empty signature' => [
+            TokenForge::fromParts(RfcVectors::b64('{"alg":"none","typ":"JWT"}'), RfcVectors::b64('{"iss":"joe"}'), ''),
+        ];
+        yield 'duplicate alg whose last value is none' => [self::signedWithHeader('{"alg":"HS256","alg":"none","typ":"JWT"}')];
+    }
+
+    #[Test]
+    #[DataProvider('tokensWithAnotherAlgorithm')]
+    public function it_should_refuse_a_token_whose_alg_is_not_the_algorithm_of_the_key(string $token): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query($token)));
+
+        // THEN
+        self::assertSame('algorithm_mismatch', $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function headersFailingSeveralChecks(): iterable
+    {
+        yield 'alg that is a number, and crit' => ['{"alg":7,"crit":["x"]}', 'malformed_token'];
+        yield 'crit, and alg of another key' => ['{"alg":"RS256","crit":["x"]}', 'unsupported_critical_parameter'];
+    }
+
+    #[Test]
+    #[DataProvider('headersFailingSeveralChecks')]
+    public function it_should_give_the_reason_of_the_first_header_check_that_fails(string $header, string $expected): void
+    {
+        // GIVEN
+        $handler = self::handler();
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::query(self::signedWithHeader($header))));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
     }
 
     /**
@@ -112,6 +242,10 @@ final class VerifyJwtHandlerTest extends TestCase
         yield 'other key' => [$token, RfcVectors::jwkJson('rfc7520-44')];
         yield 'empty signature' => [TokenForge::fromParts($header, $claims, ''), self::keyHs()];
         yield 'signature cut to 31 bytes' => [TokenForge::fromParts($header, $claims, RfcVectors::b64(substr($signatureBytes, 0, 31))), self::keyHs()];
+        yield 'key carried by the header' => [
+            TokenForge::hs256('rfc7520-44', '{"alg":"HS256","typ":"JWT",' . self::keyParameters() . '}', '{}'),
+            self::keyHs(),
+        ];
     }
 
     #[Test]
@@ -267,6 +401,20 @@ final class VerifyJwtHandlerTest extends TestCase
     private static function query(string $token, ?string $jwk = null): VerifyJwtQuery
     {
         return new VerifyJwtQuery($token, $jwk ?? self::keyHs(), 'HS256', 'JWT', null, null, false);
+    }
+
+    private static function signedWithHeader(string $header): string
+    {
+        return TokenForge::hs256('rfc7515-a1', $header, '{}');
+    }
+
+    /**
+     * The header parameters that could name a key: the verification never reads them.
+     */
+    private static function keyParameters(): string
+    {
+        return '"jwk":' . RfcVectors::jwkJson('rfc7520-44')
+            . ',"jku":"https://attacker.example/keys","x5u":"https://attacker.example/cert","x5c":["AA"],"x5t":"AA"';
     }
 
     private static function keyHs(): string

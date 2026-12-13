@@ -17,8 +17,9 @@ final class Jws
     }
 
     /**
-     * Steps 3 and 7 of CON-04, and the JSON object of step 4: the token is three parts of strict base64url, its
-     * header is a JSON object in UTF-8, and its signature matches the signing input as received.
+     * Steps 3 to 7 of CON-04: the token is three parts of strict base64url, its header is a JSON object in UTF-8
+     * with a string `alg` and no `crit`, its `alg` is the algorithm of the key, and its signature matches the
+     * signing input as received. No other header parameter is read: the key never comes from the token.
      */
     public static function verify(string $token, Key $key): DecodedJws
     {
@@ -29,11 +30,36 @@ final class Jws
         }
 
         [$headerJson, $payload, $signature] = $decoded;
-        $header = Json::members($headerJson) ?? throw new RefusalException(RefusalReason::MalformedToken, 'The header is not a JSON object in UTF-8.');
+        $header = self::header($headerJson, $key);
         if (!$key->verify($parts[0] . '.' . $parts[1], $signature)) {
             throw new RefusalException(RefusalReason::InvalidSignature, 'The signature does not match.');
         }
 
         return new DecodedJws($headerJson, $payload, $header);
+    }
+
+    /**
+     * Steps 4 to 6 of CON-04: reads the header, and checks it before the signature.
+     *
+     * @return array<mixed>
+     */
+    private static function header(string $headerJson, Key $key): array
+    {
+        $header = Json::members($headerJson) ?? throw new RefusalException(RefusalReason::MalformedToken, 'The header is not a JSON object in UTF-8.');
+        $algorithm = $header['alg'] ?? null;
+        if (!\is_string($algorithm) || (\array_key_exists('kid', $header) && !\is_string($header['kid']))) {
+            throw new RefusalException(RefusalReason::MalformedToken, 'The header has no string algorithm, or a key identifier that is not a string.');
+        }
+
+        // No extension is understood: `crit` is refused whatever its value, even when it is malformed.
+        if (\array_key_exists('crit', $header)) {
+            throw new RefusalException(RefusalReason::UnsupportedCriticalParameter, 'The header carries a critical parameter.');
+        }
+
+        if ($algorithm !== $key->algorithm()->value) {
+            throw new RefusalException(RefusalReason::AlgorithmMismatch, 'The algorithm of the token is not the algorithm of the key.');
+        }
+
+        return $header;
     }
 }
