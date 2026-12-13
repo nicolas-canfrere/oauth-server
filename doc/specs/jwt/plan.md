@@ -351,7 +351,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: les deux signatures publiées `HS256` sont reproduites octet pour octet, et `make mutation` passe.
 
 ### T04 — Cas d'usage « signer un JWT »
-- Status: todo
+- Status: done
 - Implements: INV-13, INV-16, INV-19, INV-20, INV-21, CON-03 (`SignJwtCommand`, `SignJwtHandler`,
   `JwtRefusedException`), CON-04 (« Signer un JWT »), CON-06, DEC-17, DEC-21, DEC-26, SC-05, SC-16, SC-19, SC-20
 - Files: create `src/Core/Domain/Jwt/Jws.php`, `src/Core/Domain/Jwt/Jwt.php`,
@@ -372,6 +372,9 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
     `[]` → `key_cannot_sign` ; `K-HS`, type `""` et claims `[]` → `invalid_type`.
   - CON-03 : la JWK `rfc7515-a1` avec `algorithm` à `null` → `JwtRefusedException` dont
     `reason` vaut `'algorithm_required'` (un refus du chargement est traduit avec le même motif).
+  - Le message traduit : le message de la `JwtRefusedException` est celui de la `RefusalException` du domaine
+    pour la même JWK (comparés entre eux, sans texte écrit en dur). Sans ce test, rien ne voit le message d'une
+    `JwtRefusedException` avant les commandes de T17.
 - Steps:
   1. Dans `RefusalCaptureTrait`, ajoute
      `private static function captureJwtRefusal(callable $action): JwtRefusedException`, sur le même modèle que

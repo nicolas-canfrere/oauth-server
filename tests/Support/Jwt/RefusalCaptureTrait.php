@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Support\Jwt;
 
+use App\Core\Application\Jwt\JwtRefusedException;
 use App\Core\Domain\Jwt\RefusalException;
 
 /**
@@ -16,6 +17,17 @@ trait RefusalCaptureTrait
         try {
             $action();
         } catch (RefusalException $refusal) {
+            return $refusal;
+        }
+
+        self::fail('A refusal was expected, but none was raised.');
+    }
+
+    private static function captureJwtRefusal(callable $action): JwtRefusedException
+    {
+        try {
+            $action();
+        } catch (JwtRefusedException $refusal) {
             return $refusal;
         }
 
