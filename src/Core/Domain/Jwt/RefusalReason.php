@@ -1,0 +1,36 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Core\Domain\Jwt;
+
+/**
+ * The closed list of refusal reasons (CON-04). `invalid_usage` belongs to the console commands, not to the domain.
+ */
+enum RefusalReason: string
+{
+    case MalformedKey = 'malformed_key';
+    case UnsupportedKey = 'unsupported_key';
+    case AlgorithmRequired = 'algorithm_required';
+    case UnsupportedAlgorithm = 'unsupported_algorithm';
+    case KeyAlgorithmMismatch = 'key_algorithm_mismatch';
+    case WeakKey = 'weak_key';
+    case InvalidKey = 'invalid_key';
+    case KeyCannotSign = 'key_cannot_sign';
+    case KeyCannotVerify = 'key_cannot_verify';
+    case NoPublicForm = 'no_public_form';
+    case InvalidType = 'invalid_type';
+    case InvalidClaims = 'invalid_claims';
+    case InvalidExpectations = 'invalid_expectations';
+    case MalformedToken = 'malformed_token';
+    case UnsupportedCriticalParameter = 'unsupported_critical_parameter';
+    case AlgorithmMismatch = 'algorithm_mismatch';
+    case InvalidSignature = 'invalid_signature';
+    case UnexpectedType = 'unexpected_type';
+    case MalformedClaims = 'malformed_claims';
+    case IssuerMismatch = 'issuer_mismatch';
+    case AudienceMismatch = 'audience_mismatch';
+    case MissingExpiration = 'missing_expiration';
+    case Expired = 'expired';
+    case NotYetValid = 'not_yet_valid';
+}

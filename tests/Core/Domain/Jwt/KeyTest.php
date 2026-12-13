@@ -1,0 +1,280 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Core\Domain\Jwt;
+
+use App\Core\Domain\Jwt\Algorithm;
+use App\Core\Domain\Jwt\Key;
+use App\Core\Domain\Jwt\RefusalReason;
+use App\Tests\Support\Jwt\RefusalCaptureTrait;
+use App\Tests\Support\Jwt\RfcVectors;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\TestCase;
+
+final class KeyTest extends TestCase
+{
+    use RefusalCaptureTrait;
+
+    /**
+     * @return iterable<string, array{string, ?string}>
+     */
+    public static function resolvedAlgorithms(): iterable
+    {
+        yield 'alg absent, caller HS256' => [RfcVectors::jwkJson('rfc7515-a1'), 'HS256'];
+        yield 'alg HS256, caller absent' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 'HS256']), null];
+        yield 'alg HS256, caller HS256' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 'HS256']), 'HS256'];
+    }
+
+    #[Test]
+    #[DataProvider('resolvedAlgorithms')]
+    public function it_should_bind_the_key_to_the_algorithm_of_the_jwk_or_of_the_caller(
+        string $jwk,
+        ?string $algorithm,
+    ): void {
+        // WHEN
+        $key = Key::fromJwk($jwk, $algorithm);
+
+        // THEN
+        self::assertSame(Algorithm::HS256, $key->algorithm());
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, RefusalReason}>
+     */
+    public static function unresolvedAlgorithms(): iterable
+    {
+        $withAlg = static fn(string $alg): string => RfcVectors::jwkJson('rfc7515-a1', ['alg' => $alg]);
+
+        yield 'alg absent, caller absent' => [RfcVectors::jwkJson('rfc7515-a1'), null, RefusalReason::AlgorithmRequired];
+        yield 'alg HS256, caller RS256' => [$withAlg('HS256'), 'RS256', RefusalReason::KeyAlgorithmMismatch];
+        yield 'alg RS256, caller absent' => [$withAlg('RS256'), null, RefusalReason::KeyAlgorithmMismatch];
+        yield 'alg none, caller absent' => [$withAlg('none'), null, RefusalReason::UnsupportedAlgorithm];
+        yield 'alg absent, caller HS512' => [RfcVectors::jwkJson('rfc7515-a1'), 'HS512', RefusalReason::UnsupportedAlgorithm];
+        yield 'alg absent, caller hs256' => [RfcVectors::jwkJson('rfc7515-a1'), 'hs256', RefusalReason::UnsupportedAlgorithm];
+        yield 'oct key, caller RS256' => [RfcVectors::jwkJson('rfc7515-a1'), 'RS256', RefusalReason::KeyAlgorithmMismatch];
+        yield 'oct key, caller ES256' => [RfcVectors::jwkJson('rfc7515-a1'), 'ES256', RefusalReason::KeyAlgorithmMismatch];
+    }
+
+    #[Test]
+    #[DataProvider('unresolvedAlgorithms')]
+    public function it_should_refuse_a_key_whose_algorithm_cannot_be_resolved(
+        string $jwk,
+        ?string $algorithm,
+        RefusalReason $expected,
+    ): void {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, $algorithm));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function malformedKeys(): iterable
+    {
+        $k = RfcVectors::jwk('rfc7515-a1')['k'];
+
+        yield 'a JSON array' => ['[]'];
+        yield 'a JSON string' => ['"abc"'];
+        yield 'not JSON' => ['pas du JSON'];
+        yield 'without kty' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['kty'])];
+        yield 'kty is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kty' => 1])];
+        yield 'without k' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['k'])];
+        yield 'k is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => 42])];
+        yield 'k followed by "="' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => \is_string($k) ? $k . '=' : ''])];
+        yield 'alg is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 5])];
+        yield 'kid is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kid' => 7])];
+    }
+
+    #[Test]
+    #[DataProvider('malformedKeys')]
+    public function it_should_refuse_a_malformed_jwk(string $jwk): void
+    {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'HS256'));
+
+        // THEN
+        self::assertSame(RefusalReason::MalformedKey, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_refuse_an_oct_key_shorter_than_32_bytes(): void
+    {
+        // GIVEN
+        $jwk = self::octJwk(31);
+
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'HS256'));
+
+        // THEN
+        self::assertSame(RefusalReason::WeakKey, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_bind_an_oct_key_of_32_bytes(): void
+    {
+        // GIVEN
+        $jwk = self::octJwk(32);
+
+        // WHEN
+        $key = Key::fromJwk($jwk, 'HS256');
+
+        // THEN
+        self::assertSame(Algorithm::HS256, $key->algorithm());
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function permittedUsages(): iterable
+    {
+        yield 'use is "sig"' => [RfcVectors::jwkJson('rfc7515-a1', ['use' => 'sig'])];
+        yield 'key_ops is ["sign","verify"]' => [RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['sign', 'verify']])];
+        yield 'oth is [] and crv is "P-384"' => [RfcVectors::jwkJson('rfc7515-a1', ['oth' => [], 'crv' => 'P-384'])];
+    }
+
+    #[Test]
+    #[DataProvider('permittedUsages')]
+    public function it_should_bind_a_key_whose_other_members_do_not_restrict_it(string $jwk): void
+    {
+        // WHEN
+        $key = Key::fromJwk($jwk, 'HS256');
+
+        // THEN
+        self::assertSame(Algorithm::HS256, $key->algorithm());
+    }
+
+    /**
+     * @return iterable<string, array{string, RefusalReason}>
+     */
+    public static function refusedUsages(): iterable
+    {
+        yield 'kty is "OKP"' => [self::variant(['kty' => 'OKP']), RefusalReason::UnsupportedKey];
+        yield 'use is "enc"' => [self::variant(['use' => 'enc']), RefusalReason::UnsupportedKey];
+        yield 'key_ops is ["sign","encrypt"]' => [self::variant(['key_ops' => ['sign', 'encrypt']]), RefusalReason::UnsupportedKey];
+        yield 'key_ops is ["sign","sign"]' => [self::variant(['key_ops' => ['sign', 'sign']]), RefusalReason::MalformedKey];
+        yield 'key_ops is "sign"' => [self::variant(['key_ops' => 'sign']), RefusalReason::MalformedKey];
+        yield 'key_ops is [1]' => [self::variant(['key_ops' => [1]]), RefusalReason::MalformedKey];
+        yield 'key_ops is {"a":"sign"}' => [self::variant(['key_ops' => ['a' => 'sign']]), RefusalReason::MalformedKey];
+        yield 'key_ops is {"0":"sign"}' => [self::variant(['key_ops' => (object) ['0' => 'sign']]), RefusalReason::MalformedKey];
+        yield 'use is "enc" and key_ops is [1]' => [self::variant(['use' => 'enc', 'key_ops' => [1]]), RefusalReason::MalformedKey];
+    }
+
+    #[Test]
+    #[DataProvider('refusedUsages')]
+    public function it_should_refuse_a_key_whose_type_or_usage_is_not_supported(
+        string $jwk,
+        RefusalReason $expected,
+    ): void {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'HS256'));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_read_the_last_value_of_a_duplicated_member(): void
+    {
+        // GIVEN
+        $k = RfcVectors::jwk('rfc7515-a1')['k'];
+        $jwk = '{"kty":"oct","alg":"RS256","alg":"HS256","k":"' . (\is_string($k) ? $k : '') . '"}';
+
+        // WHEN
+        $key = Key::fromJwk($jwk, null);
+
+        // THEN
+        self::assertSame(Algorithm::HS256, $key->algorithm());
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function signingPermissions(): iterable
+    {
+        yield 'without key_ops' => [RfcVectors::jwkJson('rfc7515-a1'), true];
+        yield 'key_ops is ["verify"]' => [RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['verify']]), false];
+        yield 'key_ops is ["sign"]' => [RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['sign']]), true];
+    }
+
+    #[Test]
+    #[DataProvider('signingPermissions')]
+    public function it_should_let_a_key_sign_only_when_its_key_ops_allow_it(string $jwk, bool $expected): void
+    {
+        // GIVEN
+        $key = Key::fromJwk($jwk, 'HS256');
+
+        // WHEN
+        $canSign = $key->canSign();
+
+        // THEN
+        self::assertSame($expected, $canSign);
+    }
+
+    /**
+     * @return iterable<string, array{string, bool}>
+     */
+    public static function verifyingPermissions(): iterable
+    {
+        yield 'without key_ops' => [RfcVectors::jwkJson('rfc7515-a1'), true];
+        yield 'key_ops is ["verify"]' => [RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['verify']]), true];
+        yield 'key_ops is ["sign"]' => [RfcVectors::jwkJson('rfc7515-a1', ['key_ops' => ['sign']]), false];
+    }
+
+    #[Test]
+    #[DataProvider('verifyingPermissions')]
+    public function it_should_let_a_key_verify_only_when_its_key_ops_allow_it(string $jwk, bool $expected): void
+    {
+        // GIVEN
+        $key = Key::fromJwk($jwk, 'HS256');
+
+        // WHEN
+        $canVerify = $key->canVerify();
+
+        // THEN
+        self::assertSame($expected, $canVerify);
+    }
+
+    /**
+     * @return iterable<string, array{string, ?string, RefusalReason}>
+     */
+    public static function checksInOrder(): iterable
+    {
+        yield 'unsupported kty before a malformed alg' => [self::variant(['kty' => 'OKP', 'alg' => 5]), 'HS256', RefusalReason::UnsupportedKey];
+        yield 'unsupported use before a missing algorithm' => [self::variant(['use' => 'enc']), null, RefusalReason::UnsupportedKey];
+        yield 'unsupported alg of the JWK before a mismatch' => [self::variant(['alg' => 'none']), 'RS256', RefusalReason::UnsupportedAlgorithm];
+        yield 'unsupported alg of the caller before a mismatch' => [self::variant(['alg' => 'HS256']), 'HS512', RefusalReason::UnsupportedAlgorithm];
+        yield 'mismatch before a weak key' => [self::octJwk(31), 'RS256', RefusalReason::KeyAlgorithmMismatch];
+    }
+
+    #[Test]
+    #[DataProvider('checksInOrder')]
+    public function it_should_refuse_a_key_with_the_reason_of_the_first_failed_check(
+        string $jwk,
+        ?string $algorithm,
+        RefusalReason $expected,
+    ): void {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, $algorithm));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+    }
+
+    /**
+     * @param array<string, mixed> $set
+     */
+    private static function variant(array $set): string
+    {
+        return RfcVectors::jwkJson('rfc7515-a1', $set);
+    }
+
+    private static function octJwk(int $length): string
+    {
+        return json_encode(['kty' => 'oct', 'k' => RfcVectors::b64(str_repeat("\x01", $length))], \JSON_THROW_ON_ERROR);
+    }
+}

@@ -105,6 +105,7 @@ COPY public public
 COPY config config
 COPY .env .env.test phpunit.dist.xml phpstan.dist.neon .php-cs-fixer.dist.php ./
 COPY tests tests
+COPY doc/specs/jwt/vectors doc/specs/jwt/vectors
 COPY src src
 COPY deptrac.yaml ./
 COPY infection.json5 ./
