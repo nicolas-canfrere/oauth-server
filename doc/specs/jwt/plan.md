@@ -405,7 +405,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: le JWT de SC-05 est produit octet pour octet, et `make deptrac` et `make mutation` passent.
 
 ### T05 — Cas d'usage « vérifier un JWT » : attentes, forme compacte, signature
-- Status: todo
+- Status: done
 - Implements: INV-13, INV-22, INV-23, INV-24 (l'en-tête est un objet JSON), INV-27, INV-32 (le contenu est un
   objet JSON), INV-39, INV-40, CON-03 (`VerifyJwtQuery`, JWT vérifié), CON-04 (« Vérifier un JWT », étapes 1, 2,
   3, 7, et l'objet JSON des étapes 4 et 9), DEC-13, SC-01, SC-16, SC-21, SC-22, SC-25, SC-29, SC-35, SC-36
@@ -439,6 +439,9 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
       tolérance 0, puis 300, le JWS du vecteur `rfc7515-a1` est accepté.
     - SC-36, second « Scenario Outline » (« La clé et les attentes passent avant le
       jeton ») : les trois lignes.
+  - Valeurs par défaut de la requête : une `VerifyJwtQuery` construite sans ses deux derniers arguments a
+    `expirationRequired` à `true` et `leeway` à 30 (CON-03, INV-39). `Jwt::verify` ne lit pas encore ces attentes
+    en T05 : sans ce test, rien ne voit ces valeurs avant T09.
 - Steps:
   1. Crée les squelettes, écris les tests. Run `make test R=tests/Core/Domain/Jwt/JwsTest.php` et
      `make test R=tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`. Expected : fail sur `LogicException`.

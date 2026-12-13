@@ -35,6 +35,21 @@ final class Jwt
         return Jws::sign($headerJson, $claimsJson, $key);
     }
 
+    /**
+     * Verifies, in the order of CON-04, that the key can verify, then the JWS, then that the claims are a JSON object.
+     */
+    public static function verify(string $token, Key $key, Expectations $expectations, int $now): DecodedJwt
+    {
+        if (!$key->canVerify()) {
+            throw new RefusalException(RefusalReason::KeyCannotVerify, 'The key cannot verify.');
+        }
+
+        $jws = Jws::verify($token, $key);
+        $claims = Json::members($jws->payload) ?? throw new RefusalException(RefusalReason::MalformedClaims, 'The claims are not a JSON object in UTF-8.');
+
+        return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims);
+    }
+
     private static function areValidClaims(string $claimsJson): bool
     {
         $claims = Json::object($claimsJson);
