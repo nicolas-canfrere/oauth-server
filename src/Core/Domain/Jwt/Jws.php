@@ -47,14 +47,14 @@ final class Jws
      */
     private static function header(string $headerJson, Key $key): array
     {
-        $header = Json::members($headerJson) ?? throw new RefusalException(RefusalReason::MalformedToken, 'The header is not a JSON object in UTF-8.');
-        $algorithm = $header['alg'] ?? null;
-        if (!\is_string($algorithm) || (\array_key_exists('kid', $header) && !\is_string($header['kid']))) {
+        $header = JsonObject::fromJson($headerJson) ?? throw new RefusalException(RefusalReason::MalformedToken, 'The header is not a JSON object in UTF-8.');
+        $algorithm = $header->value('alg');
+        if (!\is_string($algorithm) || ($header->has('kid') && !\is_string($header->value('kid')))) {
             throw new RefusalException(RefusalReason::MalformedToken, 'The header has no string algorithm, or a key identifier that is not a string.');
         }
 
         // No extension is understood: `crit` is refused whatever its value, even when it is malformed.
-        if (\array_key_exists('crit', $header)) {
+        if ($header->has('crit')) {
             throw new RefusalException(RefusalReason::UnsupportedCriticalParameter, 'The header carries a critical parameter.');
         }
 
@@ -62,6 +62,6 @@ final class Jws
             throw new RefusalException(RefusalReason::AlgorithmMismatch, 'The algorithm of the token is not the algorithm of the key.');
         }
 
-        return $header;
+        return $header->toArray();
     }
 }

@@ -418,6 +418,7 @@ final class VerifyJwtHandlerTest extends TestCase
         yield 'iss number' => ['{"iss":1}'];
         yield 'sub object' => ['{"sub":{}}'];
         yield 'aud with a number' => ['{"aud":[1]}'];
+        yield 'aud that is null' => ['{"aud":null}'];
         yield 'aud object' => ['{"aud":{"a":"b"}}'];
         yield 'aud object with a numeric name' => ['{"aud":{"0":"b"}}'];
         yield 'exp string' => ['{"exp":"1300819380"}'];

@@ -8,15 +8,14 @@ namespace App\Core\Domain\Jwt;
  * The two DER formats written by hand.
  *
  * An ECDSA P-256 signature converts between the DER `SEQUENCE { INTEGER r, INTEGER s }` written by OpenSSL and the
- * 64-byte R‖S form of JWS (RFC 7518, section 3.4). The input always comes from `openssl_sign` or from a signature
- * already checked to be 64 bytes long: its shape is not checked again. With P-256, every length of the signature
- * fits in one byte.
+ * 64-byte R‖S form of JWS (RFC 7518, section 3.4). With P-256, every length of the signature fits in one byte.
  *
  * An RSA public key is written as the `SubjectPublicKeyInfo` that `openssl_pkey_get_public` reads.
  */
 final class Der
 {
-    private const int INTEGER_LENGTH = 32;
+    // The length of a coordinate of P-256, and of the R and the S of a signature on this curve.
+    public const int P256_INTEGER_LENGTH = 32;
 
     // SEQUENCE { OBJECT IDENTIFIER 1.2.840.113549.1.1.1 (rsaEncryption), NULL }
     private const string RSA_ALGORITHM = "\x30\x0d\x06\x09\x2a\x86\x48\x86\xf7\x0d\x01\x01\x01\x05\x00";
@@ -34,10 +33,18 @@ final class Der
         return self::fixedLength(substr($der, 4, $rLength)) . self::fixedLength(substr($der, 6 + $rLength));
     }
 
-    public static function rawToEcdsaSignature(string $raw): string
+    /**
+     * @return string|null the DER signature, or null when the input is not R then S, 64 bytes. A longer input is
+     *                     refused, not truncated: its S would lose a leading zero byte below, and could then verify
+     */
+    public static function rawToEcdsaSignature(string $raw): ?string
     {
-        $r = substr($raw, 0, self::INTEGER_LENGTH);
-        $s = substr($raw, self::INTEGER_LENGTH);
+        if (\strlen($raw) !== 2 * self::P256_INTEGER_LENGTH) {
+            return null;
+        }
+
+        $r = substr($raw, 0, self::P256_INTEGER_LENGTH);
+        $s = substr($raw, self::P256_INTEGER_LENGTH);
 
         return self::element("\x30", self::integer($r) . self::integer($s));
     }
@@ -56,7 +63,7 @@ final class Der
 
     private static function fixedLength(string $integer): string
     {
-        return str_pad(ltrim($integer, "\x00"), self::INTEGER_LENGTH, "\x00", \STR_PAD_LEFT);
+        return str_pad(ltrim($integer, "\x00"), self::P256_INTEGER_LENGTH, "\x00", \STR_PAD_LEFT);
     }
 
     /**
