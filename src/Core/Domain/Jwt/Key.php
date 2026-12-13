@@ -17,6 +17,9 @@ final class Key
 
     private const int COORDINATE_LENGTH = 32;
 
+    // R then S, each on the length of a coordinate (INV-18).
+    private const int ECDSA_SIGNATURE_LENGTH = 2 * self::COORDINATE_LENGTH;
+
     private const int MINIMUM_MODULUS_BITS = 2048;
 
     // The members of an RSA JWK that come all together or not at all.
@@ -79,10 +82,14 @@ final class Key
             throw new RefusalException(RefusalReason::KeyCannotSign, 'The key cannot sign.');
         }
 
-        $this->checkImplemented();
-
         // Only an asymmetric key holds an OpenSSL key: an `oct` key signs with its secret.
-        return $this->privateKey === null ? $this->hmac($signingInput) : $this->signedWithOpenSsl($signingInput, $this->privateKey);
+        if ($this->privateKey === null) {
+            return $this->hmac($signingInput);
+        }
+
+        $signature = $this->signedWithOpenSsl($signingInput, $this->privateKey);
+
+        return $this->algorithm === Algorithm::ES256 ? Der::ecdsaSignatureToRaw($signature) : $signature;
     }
 
     public function verify(string $signingInput, string $signature): bool
@@ -91,10 +98,18 @@ final class Key
             throw new RefusalException(RefusalReason::KeyCannotVerify, 'The key cannot verify.');
         }
 
-        $this->checkImplemented();
+        if ($this->publicKey === null) {
+            // Constant-time comparison (RFC7518-3.2-2, DEC-24): never `===`.
+            return hash_equals($this->hmac($signingInput), $signature);
+        }
 
-        // Constant-time comparison (RFC7518-3.2-2, DEC-24): never `===`.
-        return $this->publicKey === null ? hash_equals($this->hmac($signingInput), $signature) : $this->verifiedWithOpenSsl($signingInput, $signature);
+        if ($this->algorithm !== Algorithm::ES256) {
+            return $this->verifiedWithOpenSsl($signingInput, $signature);
+        }
+
+        // Any other length is refused before the conversion, which would drop the zero bytes in excess (INV-28).
+        return \strlen($signature) === self::ECDSA_SIGNATURE_LENGTH
+            && $this->verifiedWithOpenSsl($signingInput, Der::rawToEcdsaSignature($signature));
     }
 
     private static function fromOctJwk(Jwk $members, ?string $requested): self
@@ -180,23 +195,23 @@ final class Key
         [$algorithm, $operations] = self::declaredUsage($members, $requested, 'EC');
         // Built from x and y even for a private key: OpenSSL accepts a d that does not match the point (DEC-19).
         $publicKey = self::built(openssl_pkey_new(['ec' => ['curve_name' => self::OPENSSL_CURVE, 'x' => $x, 'y' => $y]]));
-        if ($d !== null) {
-            self::checkPrivatePart($publicKey, $d);
-        }
+        $privateKey = $d === null ? null : self::ecPrivateKey($publicKey, $d);
 
-        return new self($algorithm, $operations, $d !== null);
+        return new self($algorithm, $operations, $d !== null, '', $publicKey, $privateKey);
     }
 
     /**
      * Refuses a `d` whose public point is not the one of `x` and `y` (INV-09).
      */
-    private static function checkPrivatePart(\OpenSSLAsymmetricKey $publicKey, string $d): void
+    private static function ecPrivateKey(\OpenSSLAsymmetricKey $publicKey, string $d): \OpenSSLAsymmetricKey
     {
         $privateKey = self::built(openssl_pkey_new(['ec' => ['curve_name' => self::OPENSSL_CURVE, 'd' => $d]]));
         // The PEM, not the x and y of the details: OpenSSL strips their leading zero bytes.
         if (self::built(openssl_pkey_get_details($privateKey))['key'] !== self::built(openssl_pkey_get_details($publicKey))['key']) {
             throw new RefusalException(RefusalReason::InvalidKey, 'The private key does not match the public point.');
         }
+
+        return $privateKey;
     }
 
     private static function coordinate(Jwk $members, string $name): string
@@ -289,17 +304,6 @@ final class Key
     private static function supported(string $name): Algorithm
     {
         return Algorithm::tryFrom($name) ?? throw new RefusalException(RefusalReason::UnsupportedAlgorithm, 'The algorithm is not supported.');
-    }
-
-    /**
-     * Keeps an EC key away from the HS256 computation, whose secret would be empty, until its algorithm is written:
-     * not a refusal of the spec, but code that does not exist yet.
-     */
-    private function checkImplemented(): void
-    {
-        if ($this->algorithm === Algorithm::ES256) {
-            throw new \LogicException('Not implemented.');
-        }
     }
 
     /**

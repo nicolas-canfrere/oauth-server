@@ -20,6 +20,7 @@ final class JwsTest extends TestCase
     {
         yield 'rfc7515-a1' => ['rfc7515-a1', 'HS256'];
         yield 'rfc7515-a2' => ['rfc7515-a2', 'RS256'];
+        yield 'rfc7515-a3' => ['rfc7515-a3', 'ES256'];
         yield 'rfc7520-41' => ['rfc7520-41', 'RS256'];
         yield 'rfc7520-44' => ['rfc7520-44', 'HS256'];
     }

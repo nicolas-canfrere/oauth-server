@@ -285,6 +285,8 @@ final class VerifyJwtHandlerTest extends TestCase
         $signatureBytes = (string) base64_decode(strtr($signature, '-_', '+/'), true);
         $rsaToken = RfcVectors::token('rfc7515-a2');
         [$rsaHeader, , $rsaSignature] = explode('.', $rsaToken);
+        [$ecHeader, $ecClaims, $ecSignature] = explode('.', RfcVectors::token('rfc7515-a3'));
+        $ecSignatureBytes = (string) base64_decode(strtr($ecSignature, '-_', '+/'), true);
 
         yield 'claims replaced' => [self::query(TokenForge::fromParts($header, RfcVectors::b64('{"iss":"eve"}'), $signature))];
         yield 'other key' => [self::query($token, RfcVectors::jwkJson('rfc7520-44'))];
@@ -297,6 +299,11 @@ final class VerifyJwtHandlerTest extends TestCase
         yield 'other RSA key' => [self::rsaQuery($rsaToken, 'rfc7520-41')];
         yield 'RSA signature over SHA-512' => [self::rsaQuery(TokenForge::rsa('rfc7515-a2', '{"alg":"RS256"}', '{}', \OPENSSL_ALGO_SHA512))];
         yield 'HMAC with an empty secret facing an RSA key' => [self::rsaQuery(TokenForge::hs256WithSecret('', '{"alg":"RS256","typ":"JWT"}', '{}'))];
+        yield 'claims of an EC token replaced' => [self::ecQuery(TokenForge::fromParts($ecHeader, RfcVectors::b64('{"iss":"eve"}'), $ecSignature))];
+        yield 'EC signature cut to 63 bytes' => [self::ecQuery(TokenForge::fromParts($ecHeader, $ecClaims, RfcVectors::b64(substr($ecSignatureBytes, 0, 63))))];
+        yield 'EC signature followed by a zero byte' => [self::ecQuery(TokenForge::fromParts($ecHeader, $ecClaims, RfcVectors::b64($ecSignatureBytes . "\x00")))];
+        yield 'EC signature of 64 zero bytes' => [self::ecQuery(TokenForge::fromParts($ecHeader, $ecClaims, RfcVectors::b64(str_repeat("\x00", 64))))];
+        yield 'HMAC with an empty secret facing an EC key' => [self::ecQuery(TokenForge::hs256WithSecret('', '{"alg":"ES256","typ":"JWT"}', '{}'))];
     }
 
     #[Test]
@@ -926,6 +933,14 @@ final class VerifyJwtHandlerTest extends TestCase
     private static function rsaQuery(string $token, string $vector = 'rfc7515-a2'): VerifyJwtQuery
     {
         return new VerifyJwtQuery($token, RfcVectors::publicJwkJson($vector), 'RS256', 'JWT', null, null, false);
+    }
+
+    /**
+     * Verifies with the public key of the EC vector rfc7515-a3, bound to ES256.
+     */
+    private static function ecQuery(string $token): VerifyJwtQuery
+    {
+        return new VerifyJwtQuery($token, RfcVectors::publicJwkJson('rfc7515-a3'), 'ES256', 'JWT', null, null, false);
     }
 
     /**

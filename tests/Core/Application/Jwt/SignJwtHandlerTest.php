@@ -6,6 +6,8 @@ namespace App\Tests\Core\Application\Jwt;
 
 use App\Core\Application\Jwt\SignJwtCommand;
 use App\Core\Application\Jwt\SignJwtHandler;
+use App\Core\Application\Jwt\VerifyJwtHandler;
+use App\Core\Application\Jwt\VerifyJwtQuery;
 use App\Core\Domain\Jwt\Key;
 use App\Tests\Support\Jwt\RefusalCaptureTrait;
 use App\Tests\Support\Jwt\RfcVectors;
@@ -13,6 +15,8 @@ use App\Tests\Support\Jwt\TokenForge;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\MockClock;
 
 final class SignJwtHandlerTest extends TestCase
 {
@@ -192,6 +196,27 @@ final class SignJwtHandlerTest extends TestCase
         // THEN
         self::assertTrue($key->canSign());
         self::assertSame('invalid_key', $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_sign_with_an_ec_key_jwts_whose_signature_is_64_bytes_and_verifies(): void
+    {
+        // GIVEN
+        $handler = new SignJwtHandler();
+        $verifier = new VerifyJwtHandler(new MockClock(), new NullLogger());
+
+        // WHEN
+        $jwts = array_map(
+            static fn(int $n): string => $handler(new SignJwtCommand(RfcVectors::jwkJson('rfc7515-a3'), 'ES256', 'JWT', \sprintf('{"jti":"%d"}', $n))),
+            range(1, 200),
+        );
+
+        // THEN
+        foreach ($jwts as $n => $jwt) {
+            self::assertSame(64, \strlen((string) base64_decode(strtr(explode('.', $jwt)[2], '-_', '+/'), true)));
+            $verified = $verifier(new VerifyJwtQuery($jwt, RfcVectors::publicJwkJson('rfc7515-a3'), 'ES256', 'JWT', null, null, false));
+            self::assertSame(\sprintf('{"jti":"%d"}', $n + 1), $verified->claimsJson);
+        }
     }
 
     #[Test]

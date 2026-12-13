@@ -854,7 +854,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   `make mutation` passe.
 
 ### T15 — Signer et vérifier en `ES256`
-- Status: todo
+- Status: done
 - Implements: INV-18, INV-27, INV-28, INV-41, DEC-07, DEC-19, SC-01, SC-03, SC-25
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`, `tests/Core/Domain/Jwt/JwsTest.php`,
   `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`,

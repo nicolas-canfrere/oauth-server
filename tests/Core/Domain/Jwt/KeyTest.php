@@ -397,32 +397,6 @@ final class KeyTest extends TestCase
         self::assertTrue($key->canVerify());
     }
 
-    #[Test]
-    public function it_should_not_sign_with_an_ec_key_yet(): void
-    {
-        // GIVEN
-        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3'), 'ES256');
-
-        // THEN
-        $this->expectException(\LogicException::class);
-
-        // WHEN
-        $key->sign('x');
-    }
-
-    #[Test]
-    public function it_should_not_verify_with_an_ec_key_yet(): void
-    {
-        // GIVEN
-        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3', remove: ['d']), 'ES256');
-
-        // THEN
-        $this->expectException(\LogicException::class);
-
-        // WHEN
-        $key->verify('x', hash_hmac('sha256', 'x', '', true));
-    }
-
     /**
      * @return iterable<string, array{string, string}>
      */
