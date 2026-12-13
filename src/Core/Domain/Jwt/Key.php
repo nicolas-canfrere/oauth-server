@@ -11,37 +11,35 @@ final class Key
 {
     private const int MINIMUM_SECRET_LENGTH = 32;
 
+    private const string CURVE = 'P-256';
+
+    private const string OPENSSL_CURVE = 'prime256v1';
+
+    private const int COORDINATE_LENGTH = 32;
+
     private const array OPERATIONS = ['sign', 'verify'];
 
     /**
      * @param array<string>|null $operations the `key_ops` of the JWK, or null when it has none
+     * @param bool               $private    true for an `oct` key, and for an asymmetric key whose JWK has `d`
+     * @param string             $secret     the `k` of an `oct` key, empty for an asymmetric key
      */
     private function __construct(
         private readonly Algorithm $algorithm,
-        private readonly string $secret,
         private readonly ?array $operations,
+        private readonly bool $private,
+        private readonly string $secret = '',
     ) {}
 
     public static function fromJwk(string $jwk, ?string $algorithm): self
     {
         $members = Jwk::fromJson($jwk);
-        $type = $members->string('kty');
-        if ($type !== 'oct') {
-            throw new RefusalException(RefusalReason::UnsupportedKey, 'The key type is not supported.');
-        }
 
-        $secret = $members->bytes('k');
-        $operations = self::operations($members);
-        $declared = $members->optionalString('alg');
-        // Only checked for now (INV-04): the public form of the key is the first to need its value.
-        $members->optionalString('kid');
-        self::checkUsage($members, $operations);
-        $bound = self::bind($declared, $algorithm, $type);
-        if (\strlen($secret) < self::MINIMUM_SECRET_LENGTH) {
-            throw new RefusalException(RefusalReason::WeakKey, 'The key is too short.');
-        }
-
-        return new self($bound, $secret, $operations);
+        return match ($members->string('kty')) {
+            'oct' => self::fromOctJwk($members, $algorithm),
+            'EC' => self::fromEcJwk($members, $algorithm),
+            default => throw new RefusalException(RefusalReason::UnsupportedKey, 'The key type is not supported.'),
+        };
     }
 
     public function algorithm(): Algorithm
@@ -51,7 +49,7 @@ final class Key
 
     public function canSign(): bool
     {
-        return $this->allows('sign');
+        return $this->private && $this->allows('sign');
     }
 
     public function canVerify(): bool
@@ -68,6 +66,8 @@ final class Key
             throw new RefusalException(RefusalReason::KeyCannotSign, 'The key cannot sign.');
         }
 
+        $this->checkImplemented();
+
         return $this->hmac($signingInput);
     }
 
@@ -77,8 +77,94 @@ final class Key
             throw new RefusalException(RefusalReason::KeyCannotVerify, 'The key cannot verify.');
         }
 
+        $this->checkImplemented();
+
         // Constant-time comparison (RFC7518-3.2-2, DEC-24): never `===`.
         return hash_equals($this->hmac($signingInput), $signature);
+    }
+
+    private static function fromOctJwk(Jwk $members, ?string $requested): self
+    {
+        $secret = $members->bytes('k');
+        [$algorithm, $operations] = self::declaredUsage($members, $requested, 'oct');
+        if (\strlen($secret) < self::MINIMUM_SECRET_LENGTH) {
+            throw new RefusalException(RefusalReason::WeakKey, 'The key is too short.');
+        }
+
+        return new self($algorithm, $operations, true, $secret);
+    }
+
+    private static function fromEcJwk(Jwk $members, ?string $requested): self
+    {
+        $curve = $members->value('crv');
+        if (\is_string($curve) && $curve !== self::CURVE) {
+            throw new RefusalException(RefusalReason::UnsupportedKey, 'The curve of the key is not supported.');
+        }
+
+        $members->string('crv');
+        $x = self::coordinate($members, 'x');
+        $y = self::coordinate($members, 'y');
+        $d = $members->has('d') ? self::coordinate($members, 'd') : null;
+        [$algorithm, $operations] = self::declaredUsage($members, $requested, 'EC');
+        // Built from x and y even for a private key: OpenSSL accepts a d that does not match the point (DEC-19).
+        $publicKey = self::built(openssl_pkey_new(['ec' => ['curve_name' => self::OPENSSL_CURVE, 'x' => $x, 'y' => $y]]));
+        if ($d !== null) {
+            self::checkPrivatePart($publicKey, $d);
+        }
+
+        return new self($algorithm, $operations, $d !== null);
+    }
+
+    /**
+     * Refuses a `d` whose public point is not the one of `x` and `y` (INV-09).
+     */
+    private static function checkPrivatePart(\OpenSSLAsymmetricKey $publicKey, string $d): void
+    {
+        $privateKey = self::built(openssl_pkey_new(['ec' => ['curve_name' => self::OPENSSL_CURVE, 'd' => $d]]));
+        // The PEM, not the x and y of the details: OpenSSL strips their leading zero bytes.
+        if (self::built(openssl_pkey_get_details($privateKey))['key'] !== self::built(openssl_pkey_get_details($publicKey))['key']) {
+            throw new RefusalException(RefusalReason::InvalidKey, 'The private key does not match the public point.');
+        }
+    }
+
+    private static function coordinate(Jwk $members, string $name): string
+    {
+        $bytes = $members->bytes($name);
+        if (\strlen($bytes) !== self::COORDINATE_LENGTH) {
+            throw new RefusalException(RefusalReason::MalformedKey, 'A member of the key does not have the length of the curve.');
+        }
+
+        return $bytes;
+    }
+
+    /**
+     * The only place where a failure of OpenSSL becomes a refusal.
+     *
+     * @template T
+     *
+     * @param T|false $result
+     *
+     * @return T
+     */
+    private static function built(mixed $result): mixed
+    {
+        return $result === false ? throw new RefusalException(RefusalReason::InvalidKey, 'OpenSSL refuses the key.') : $result;
+    }
+
+    /**
+     * The checks shared by every key type: steps 3 (`key_ops`, `alg`, `kid`) to 7 of CON-04.
+     *
+     * @return array{Algorithm, array<string>|null}
+     */
+    private static function declaredUsage(Jwk $members, ?string $requested, string $type): array
+    {
+        $operations = self::operations($members);
+        $declared = $members->optionalString('alg');
+        // Only checked for now (INV-04): the public form of the key is the first to need its value.
+        $members->optionalString('kid');
+        self::checkUsage($members, $operations);
+
+        return [self::bind($declared, $requested, $type), $operations];
     }
 
     /**
@@ -127,6 +213,17 @@ final class Key
     private static function supported(string $name): Algorithm
     {
         return Algorithm::tryFrom($name) ?? throw new RefusalException(RefusalReason::UnsupportedAlgorithm, 'The algorithm is not supported.');
+    }
+
+    /**
+     * Keeps an asymmetric key away from the HS256 computation, whose secret would be empty, until its algorithm is
+     * written: not a refusal of the spec, but code that does not exist yet.
+     */
+    private function checkImplemented(): void
+    {
+        if ($this->algorithm !== Algorithm::HS256) {
+            throw new \LogicException('Not implemented.');
+        }
     }
 
     private function hmac(string $signingInput): string

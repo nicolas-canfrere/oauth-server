@@ -209,6 +209,21 @@ final class VerifyJwtHandlerTest extends TestCase
         self::assertSame('algorithm_mismatch', $refusal->reason);
     }
 
+    #[Test]
+    public function it_should_refuse_an_alg_none_token_facing_a_public_ec_key(): void
+    {
+        // GIVEN
+        $handler = self::handler();
+        $token = TokenForge::fromParts(RfcVectors::b64('{"alg":"none","typ":"JWT"}'), RfcVectors::b64('{"iss":"joe"}'), '');
+        $jwk = RfcVectors::jwkJson('rfc7515-a3', remove: ['d']);
+
+        // WHEN
+        $refusal = self::captureJwtRefusal(static fn() => $handler(new VerifyJwtQuery($token, $jwk, 'ES256', 'JWT', null, null, false)));
+
+        // THEN
+        self::assertSame('algorithm_mismatch', $refusal->reason);
+    }
+
     /**
      * @return iterable<string, array{string, string}>
      */

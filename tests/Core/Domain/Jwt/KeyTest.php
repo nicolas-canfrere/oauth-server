@@ -55,6 +55,7 @@ final class KeyTest extends TestCase
         yield 'alg absent, caller hs256' => [RfcVectors::jwkJson('rfc7515-a1'), 'hs256', RefusalReason::UnsupportedAlgorithm];
         yield 'oct key, caller RS256' => [RfcVectors::jwkJson('rfc7515-a1'), 'RS256', RefusalReason::KeyAlgorithmMismatch];
         yield 'oct key, caller ES256' => [RfcVectors::jwkJson('rfc7515-a1'), 'ES256', RefusalReason::KeyAlgorithmMismatch];
+        yield 'EC key, caller HS256' => [RfcVectors::jwkJson('rfc7515-a3'), 'HS256', RefusalReason::KeyAlgorithmMismatch];
     }
 
     #[Test]
@@ -72,30 +73,33 @@ final class KeyTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{string}>
+     * @return iterable<string, array{string, string}>
      */
     public static function malformedKeys(): iterable
     {
         $k = RfcVectors::jwk('rfc7515-a1')['k'];
 
-        yield 'a JSON array' => ['[]'];
-        yield 'a JSON string' => ['"abc"'];
-        yield 'not JSON' => ['pas du JSON'];
-        yield 'without kty' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['kty'])];
-        yield 'kty is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kty' => 1])];
-        yield 'without k' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['k'])];
-        yield 'k is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => 42])];
-        yield 'k followed by "="' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => \is_string($k) ? $k . '=' : ''])];
-        yield 'alg is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 5])];
-        yield 'kid is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kid' => 7])];
+        yield 'a JSON array' => ['[]', 'HS256'];
+        yield 'a JSON string' => ['"abc"', 'HS256'];
+        yield 'not JSON' => ['pas du JSON', 'HS256'];
+        yield 'without kty' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['kty']), 'HS256'];
+        yield 'kty is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kty' => 1]), 'HS256'];
+        yield 'without k' => [RfcVectors::jwkJson('rfc7515-a1', remove: ['k']), 'HS256'];
+        yield 'k is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => 42]), 'HS256'];
+        yield 'k followed by "="' => [RfcVectors::jwkJson('rfc7515-a1', ['k' => \is_string($k) ? $k . '=' : '']), 'HS256'];
+        yield 'EC key without x' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['x']), 'ES256'];
+        yield 'EC key without crv' => [RfcVectors::jwkJson('rfc7515-a3', remove: ['crv']), 'ES256'];
+        yield 'EC key whose crv is 256' => [RfcVectors::jwkJson('rfc7515-a3', ['crv' => 256]), 'ES256'];
+        yield 'alg is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['alg' => 5]), 'HS256'];
+        yield 'kid is a number' => [RfcVectors::jwkJson('rfc7515-a1', ['kid' => 7]), 'HS256'];
     }
 
     #[Test]
     #[DataProvider('malformedKeys')]
-    public function it_should_refuse_a_malformed_jwk(string $jwk): void
+    public function it_should_refuse_a_malformed_jwk(string $jwk, string $algorithm): void
     {
         // WHEN
-        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'HS256'));
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, $algorithm));
 
         // THEN
         self::assertSame(RefusalReason::MalformedKey, $refusal->reason);
@@ -249,6 +253,7 @@ final class KeyTest extends TestCase
         yield 'unsupported alg of the JWK before a mismatch' => [self::variant(['alg' => 'none']), 'RS256', RefusalReason::UnsupportedAlgorithm];
         yield 'unsupported alg of the caller before a mismatch' => [self::variant(['alg' => 'HS256']), 'HS512', RefusalReason::UnsupportedAlgorithm];
         yield 'mismatch before a weak key' => [self::octJwk(31), 'RS256', RefusalReason::KeyAlgorithmMismatch];
+        yield 'mismatch before a point off the curve' => [self::ecVariant(['y' => self::flippedLastBit('y')]), 'HS256', RefusalReason::KeyAlgorithmMismatch];
     }
 
     #[Test]
@@ -263,6 +268,83 @@ final class KeyTest extends TestCase
 
         // THEN
         self::assertSame($expected, $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string, RefusalReason}>
+     */
+    public static function invalidEcKeys(): iterable
+    {
+        $x = self::ecMember('x');
+        $y = self::ecMember('y');
+        $d = self::ecMember('d');
+
+        yield 'crv is "P-384"' => [self::ecVariant(['crv' => 'P-384']), RefusalReason::UnsupportedKey];
+        yield 'crv is "P-384" and x is 48 bytes' => [self::ecVariant(['crv' => 'P-384', 'x' => RfcVectors::b64(str_repeat("\x01", 48))]), RefusalReason::UnsupportedKey];
+        yield 'x is 31 bytes' => [self::ecVariant(['x' => RfcVectors::b64(substr($x, 0, 31))]), RefusalReason::MalformedKey];
+        yield 'y is 33 bytes' => [self::ecVariant(['y' => RfcVectors::b64($y . "\x01")]), RefusalReason::MalformedKey];
+        yield 'd is 31 bytes' => [self::ecVariant(['d' => RfcVectors::b64(substr($d, 0, 31))]), RefusalReason::MalformedKey];
+        yield 'the last bit of y is flipped' => [self::ecVariant(['y' => self::flippedLastBit('y')]), RefusalReason::InvalidKey];
+        yield 'd is replaced by 32 bytes of 0x01' => [self::ecVariant(['d' => RfcVectors::b64(str_repeat("\x01", 32))]), RefusalReason::InvalidKey];
+    }
+
+    #[Test]
+    #[DataProvider('invalidEcKeys')]
+    public function it_should_refuse_an_invalid_ec_key(string $jwk, RefusalReason $expected): void
+    {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, 'ES256'));
+
+        // THEN
+        self::assertSame($expected, $refusal->reason);
+    }
+
+    #[Test]
+    public function it_should_bind_a_private_ec_key_that_can_sign(): void
+    {
+        // WHEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3'), 'ES256');
+
+        // THEN
+        self::assertSame(Algorithm::ES256, $key->algorithm());
+        self::assertTrue($key->canSign());
+    }
+
+    #[Test]
+    public function it_should_let_a_public_ec_key_verify_but_not_sign(): void
+    {
+        // WHEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3', remove: ['d']), 'ES256');
+
+        // THEN
+        self::assertFalse($key->canSign());
+        self::assertTrue($key->canVerify());
+    }
+
+    #[Test]
+    public function it_should_not_sign_with_an_ec_key_yet(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3'), 'ES256');
+
+        // THEN
+        $this->expectException(\LogicException::class);
+
+        // WHEN
+        $key->sign('x');
+    }
+
+    #[Test]
+    public function it_should_not_verify_with_an_ec_key_yet(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3', remove: ['d']), 'ES256');
+
+        // THEN
+        $this->expectException(\LogicException::class);
+
+        // WHEN
+        $key->verify('x', hash_hmac('sha256', 'x', '', true));
     }
 
     /**
@@ -391,6 +473,31 @@ final class KeyTest extends TestCase
     private static function variant(array $set): string
     {
         return RfcVectors::jwkJson('rfc7515-a1', $set);
+    }
+
+    /**
+     * @param array<string, mixed> $set
+     */
+    private static function ecVariant(array $set): string
+    {
+        return RfcVectors::jwkJson('rfc7515-a3', $set);
+    }
+
+    /**
+     * @return string the raw bytes of a member of the EC key of the vector rfc7515-a3
+     */
+    private static function ecMember(string $name): string
+    {
+        $member = RfcVectors::jwk('rfc7515-a3')[$name];
+
+        return \is_string($member) ? (string) base64_decode(strtr($member, '-_', '+/'), true) : '';
+    }
+
+    private static function flippedLastBit(string $name): string
+    {
+        $bytes = self::ecMember($name);
+
+        return RfcVectors::b64(substr($bytes, 0, -1) . \chr(\ord($bytes[31]) ^ 1));
     }
 
     private static function octJwk(int $length): string

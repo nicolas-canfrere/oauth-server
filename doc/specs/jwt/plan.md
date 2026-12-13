@@ -667,7 +667,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 - Done when: l'aller-retour des quatre exemples rend les octets de départ, et `make mutation` passe.
 
 ### T12 — Chargement d'une clé `EC`
-- Status: todo
+- Status: done
 - Implements: INV-04, INV-08, INV-09, INV-13, INV-26, INV-40, CON-04 (« Charger une clé », étapes 2, 3 et 9),
   CON-05, DEC-19, SC-07, SC-10, SC-12, SC-16
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`,
@@ -687,6 +687,11 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
     `rfc7515-a3` sans `d`, algorithme `ES256`) → `algorithm_mismatch`.
   - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-16, ligne `K-EC-pub` : signer
     un JWT de type `JWT` et de claims `{}` → `key_cannot_sign`.
+  - Garde, dans `tests/Core/Domain/Jwt/KeyTest.php` : la JWK `rfc7515-a3` chargée avec `ES256`, puis
+    `sign('x')` → `\LogicException` ; sa forme sans `d`, puis `verify('x', hash_hmac('sha256', 'x', '', true))` →
+    `\LogicException`. Deux tests, une action chacun. T15 les remplace par les tests de `ES256`.
+  - DEC-19 nomme la comparaison de `x` et `y` ; cette tâche compare les PEM publics (voir l'étape 2). L'écart
+    de texte est connu et se règle dans la spec au contrôle de dérive : ne le traite pas ici.
 - Steps:
   1. Écris les tests. Run les trois fichiers de test. Expected : fail, la clé `EC` est refusée avec
      `unsupported_key`.
@@ -701,14 +706,21 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
      - Pour contrôler `d` (INV-09) : construis une clé avec `d` seul, et compare le PEM public que rend
        `openssl_pkey_get_details(…)['key']` pour cette clé à celui de la clé construite avec `x` et `y`. Ne
        compare pas les octets `x` et `y` du tableau `ec` : OpenSSL y retire les octets nuls de tête.
-     - Garde toujours la clé publique construite avec `x` et `y` : elle servira à vérifier (T15).
+     - Ne garde aucune clé OpenSSL dans `Key` en T12 : construis-les pour ces contrôles, puis ne retiens que
+       « la clé est privée », que `canSign()` lit. Une propriété que rien ne lit échoue à PHPStan, et la lire
+       dans une condition toujours vraie laisse un mutant équivalent. T15 garde les clés quand `sign` et
+       `verify` les lisent.
      - Un seul endroit transforme un `false` d'OpenSSL en `invalid_key`, et T13 le réutilisera pour `RSA`. Seul
        le point hors de la courbe de SC-12 peut l'atteindre.
-     - Si `openssl_pkey_new` émet un avertissement PHP quand il échoue, il ne doit pas sortir de `src/`
-       (`phpunit.dist.xml` fait échouer la suite sur un avertissement) : mets l'opérateur `@` sur cet appel, et
-       sur lui seul, avec un commentaire qui dit pourquoi. La ligne « le dernier bit de y est inversé » de SC-12
-       couvre ce chemin.
+     - Constaté : `openssl_pkey_new` rend `false` pour un point hors de la courbe sans avertissement PHP. Ne
+       mets pas d'opérateur `@`. La ligne « le dernier bit de y est inversé » de SC-12 couvre ce chemin.
      `sign` et `verify` pour `ES256` arrivent avec T15 : n'écris ici aucune branche pour eux.
+     Garde, décidée par Nicolas pendant le build : tant que `sign` et `verify` ne sont pas écrits pour un
+     algorithme, `Key::sign()` et `Key::verify()` lèvent `\LogicException('Not implemented.')` pour toute clé
+     dont l'algorithme n'est pas `HS256`, après les refus `key_cannot_sign` et `key_cannot_verify`. Sans elle,
+     une clé `EC` passerait par le calcul `HS256` avec un secret vide, et un jeton `ES256` signé par ce HMAC
+     serait accepté. C'est une `\LogicException`, pas une `RefusalException` : ce n'est pas un refus de la
+     spec, c'est du code pas encore écrit. T15 retire la garde pour `ES256`.
   3. Run les trois fichiers de test. Expected : pass.
   4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
      Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
@@ -747,6 +759,9 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
       vérifié avec `K-RS-pub` → `algorithm_mismatch`.
   - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-16, ligne `K-RS-pub` →
     `key_cannot_sign`.
+  - Garde, dans `tests/Core/Domain/Jwt/KeyTest.php` : la JWK `rfc7515-a2` chargée avec `RS256`, puis
+    `sign('x')` → `\LogicException` ; sa forme publique, puis `verify('x', hash_hmac('sha256', 'x', '', true))` →
+    `\LogicException`. Ces deux tests passent avant le code : la garde de T12 les couvre. T14 les remplace.
 - Steps:
   1. Aides des tests. Dans `RfcVectors` : `rsaPrivateKey(string $vector): \OpenSSLAsymmetricKey`, construite
      avec `openssl_pkey_new(['rsa' => ['n' => …, 'e' => …, 'd' => …, 'p' => …, 'q' => …, 'dmp1' => dp, 'dmq1' => dq, 'iqmp' => qi]])`
@@ -768,12 +783,17 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
      PHP 8.5.13 avec OpenSSL 3.5.7 :
      - clé publique : `openssl_pkey_get_public` du PEM (`-----BEGIN PUBLIC KEY-----`) qui enveloppe
        `Der::rsaSubjectPublicKeyInfo`. Construis-la toujours, même pour une clé privée : `openssl_verify`
-       refuse, avec un avertissement PHP, une clé privée RSA construite par composants.
+       refuse, avec un avertissement PHP, une clé privée RSA construite par composants. Comme pour `EC`, ne
+       garde aucune clé OpenSSL dans `Key` en T13 : ne retiens que « la clé est privée ». T14 garde les clés
+       quand `sign` et `verify` les lisent.
      - clé privée : `openssl_pkey_new(['rsa' => […]])` avec `n`, `e`, `d`, et `p`, `q`, `dmp1`, `dmq1`, `iqmp`
        quand la JWK porte `p`, `q`, `dp`, `dq`, `qi`.
      - OpenSSL ne refuse aucune de ces clés RSA, même avec un `d` ou un `e` faux : le `false` d'OpenSSL passe
        par l'endroit unique écrit pour `EC`, sans nouvelle branche.
      `sign` et `verify` pour `RS256` arrivent avec T14 : n'écris ici aucune branche pour eux.
+     La garde écrite en T12 couvre déjà une clé `RSA` : `Key::sign()` et `Key::verify()` lèvent
+     `\LogicException('Not implemented.')` pour toute clé dont l'algorithme n'est pas `HS256`. Ne la change pas.
+     T14 la retire pour `RS256`.
   5. Run les quatre fichiers de test. Expected : pass.
   6. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour.
      Run `make test`, `make format`, `make static-code-analysis`, `make deptrac`, `make mutation`. Expected : pass.
@@ -800,12 +820,20 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
     Le jeton de la troisième vient de
     `TokenForge::rsa('rfc7515-a2', '{"alg":"RS256"}', '{}', OPENSSL_ALGO_SHA512)`.
   - `tests/Core/Application/Jwt/SignJwtHandlerTest.php` — SC-42.
+  - HMAC à secret vide (INV-27) : un jeton d'en-tête `{"alg":"RS256","typ":"JWT"}` dont la signature est
+    `hash_hmac('sha256', <entrée de signature>, '', true)`, vérifié avec la forme publique de `rfc7515-a2` →
+    `invalid_signature`. Ce test épingle qu'une clé `RSA` ne passe plus par le calcul `HS256`.
 - Steps:
   1. Dans `TokenForge`, ajoute `rsa(string $vector, string $headerJson, string $payload, int $algorithm): string`,
      qui signe avec `openssl_sign` et `RfcVectors::rsaPrivateKey($vector)`.
   2. Écris les tests. Run les quatre fichiers de test. Expected : fail, `Key` ne sait ni signer ni vérifier en
      `RS256`.
-  3. Dans `Key` : `sign` en `RS256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, puis
+  3. `Key::sign()` et `Key::verify()` lèvent `\LogicException('Not implemented.')` pour toute clé qui n'est pas
+     `HS256` (garde de T12). Écris `RS256` : la garde ne vaut plus que pour `ES256`. Retire de `KeyTest.php` les
+     deux tests de la garde qui utilisent `rfc7515-a2` ; ceux de `rfc7515-a3` restent jusqu'à T15.
+     `Key::fromJwk` construit déjà la clé publique et la clé privée OpenSSL d'une JWK `RSA` sans les garder :
+     garde-les maintenant dans `Key`, `sign` et `verify` les lisent. Ne garde pas encore celles d'une JWK `EC`
+     (T15). Dans `Key` : `sign` en `RS256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, puis
      vérifie la signature produite avec la clé publique (INV-41). Une seule instruction refuse avec
      `invalid_key` : quand `openssl_sign` rend `false` ou que cette vérification ne rend pas 1. N'écris pas de
      branche pour le seul échec d'`openssl_sign` : aucune clé chargée ne l'atteint. Écris ce contrôle pour
@@ -821,7 +849,7 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
 ### T15 — Signer et vérifier en `ES256`
 - Status: todo
 - Implements: INV-18, INV-27, INV-28, INV-41, DEC-07, DEC-19, SC-01, SC-03, SC-25
-- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/JwsTest.php`,
+- Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`, `tests/Core/Domain/Jwt/JwsTest.php`,
   `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`,
   `tests/Support/Jwt/TokenForge.php`
 - Read first: `src/Core/Domain/Jwt/Key.php` — la signature asymétrique et son contrôle (INV-41) ;
@@ -835,10 +863,18 @@ Status is one of: `todo`, `in-progress`, `blocked`, `done`. Only `build` changes
   - `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php` — SC-25, les quatre lignes `EC`.
     Les variantes du JWS `rfc7515-a3` se fabriquent en décodant sa troisième partie, en changeant les octets,
     puis avec `TokenForge::fromParts`.
+  - HMAC à secret vide (INV-27) : un jeton d'en-tête `{"alg":"ES256","typ":"JWT"}` dont la signature est
+    `hash_hmac('sha256', <entrée de signature>, '', true)`, vérifié avec la forme publique de `rfc7515-a3` →
+    `invalid_signature`. Ce test épingle qu'une clé `EC` ne passe plus par le calcul `HS256`.
 - Steps:
   1. Écris les tests. Run les trois fichiers de test. Expected : fail, `Key` ne sait ni signer ni vérifier en
      `ES256`.
-  2. Dans `Key` : `sign` en `ES256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, passe
+  2. Retire la garde `\LogicException('Not implemented.')` de `Key::sign()` et `Key::verify()`, et les deux
+     tests de `KeyTest.php` qui l'épinglent avec `rfc7515-a3` : les trois algorithmes sont écrits, plus aucune
+     branche ne doit rester pour « pas encore écrit ».
+     `Key::fromJwk` construit déjà la clé publique (avec `x` et `y`) et la clé privée OpenSSL d'une JWK `EC`
+     sans les garder : garde-les maintenant dans `Key`, comme T14 l'a fait pour `RSA`. Dans `Key` : `sign` en
+     `ES256` appelle `openssl_sign(…, OPENSSL_ALGO_SHA256)` avec la clé privée, passe
      par le contrôle de la signature asymétrique déjà écrit (INV-41), puis rend `Der::ecdsaSignatureToRaw` de
      la signature DER : 64 octets. `verify` en `ES256` rend `false` si la signature ne fait pas exactement 64
      octets (INV-28) ; sinon il la convertit avec `Der::rawToEcdsaSignature` et rend `true` quand
