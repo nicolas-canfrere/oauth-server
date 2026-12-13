@@ -10,30 +10,21 @@ namespace App\Core\Domain\Jwt;
  */
 final readonly class Jwk
 {
-    /**
-     * @param array<mixed> $members
-     */
-    private function __construct(private array $members) {}
+    private function __construct(private JsonObject $members) {}
 
     public static function fromJson(string $json): self
     {
-        $object = Json::object($json);
-        if ($object === null) {
-            throw self::malformed('The key is not a JSON object.');
-        }
-
-        // Only the first level becomes an array: a nested JSON object stays a \stdClass, never an array.
-        return new self(get_object_vars($object));
+        return new self(JsonObject::fromJson($json) ?? throw self::malformed('The key is not a JSON object.'));
     }
 
     public function has(string $name): bool
     {
-        return \array_key_exists($name, $this->members);
+        return $this->members->has($name);
     }
 
     public function value(string $name): mixed
     {
-        return $this->members[$name] ?? null;
+        return $this->members->value($name);
     }
 
     public function string(string $name): string

@@ -60,21 +60,21 @@ final class Jwt
 
         self::checkTheValidityPeriod($claims, $expectations, $now);
 
-        return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims);
+        return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims->toArray());
     }
 
     /**
      * `exp` is required unless waived, then a present `exp` is checked even with the waiver, then `nbf`. `exp` and
      * `nbf` may be decimals: they are compared as they are, never rounded.
      *
-     * @param array<mixed> $claims well typed: `exp` and `nbf`, when present, are numbers
+     * @param JsonObject $claims well typed: `exp` and `nbf`, when present, are numbers
      */
-    private static function checkTheValidityPeriod(array $claims, Expectations $expectations, int $now): void
+    private static function checkTheValidityPeriod(JsonObject $claims, Expectations $expectations, int $now): void
     {
         /** @var int|float|null $expiration */
-        $expiration = $claims['exp'] ?? null;
+        $expiration = $claims->value('exp');
         /** @var int|float|null $notBefore */
-        $notBefore = $claims['nbf'] ?? null;
+        $notBefore = $claims->value('nbf');
 
         if ($expiration === null && $expectations->expirationRequired) {
             throw new RefusalException(RefusalReason::MissingExpiration, 'The token has no expiration.');
@@ -91,27 +91,20 @@ final class Jwt
 
     /**
      * `iss` is the expected issuer, character for character. A null issuer is the waiver: no check.
-     *
-     * @param array<mixed> $claims
      */
-    private static function hasTheExpectedIssuer(array $claims, ?string $expected): bool
+    private static function hasTheExpectedIssuer(JsonObject $claims, ?string $expected): bool
     {
-        return $expected === null || ($claims['iss'] ?? null) === $expected;
+        return $expected === null || $claims->value('iss') === $expected;
     }
 
     /**
      * `aud` is the expected audience or an array that contains it, character for character. With the waiver (a null
-     * audience), any `aud`, an empty array included, is refused (RFC 7519, section 4.1.3).
-     *
-     * @param array<mixed> $claims
+     * audience), any `aud`, an empty array included, is refused (RFC 7519, section 4.1.3). An absent `aud` reads as
+     * null, which only the waiver matches: the claims are well typed, so a present `aud` is never null.
      */
-    private static function hasTheExpectedAudience(array $claims, ?string $expected): bool
+    private static function hasTheExpectedAudience(JsonObject $claims, ?string $expected): bool
     {
-        if (!\array_key_exists('aud', $claims)) {
-            return $expected === null;
-        }
-
-        return \in_array($expected, self::audiences($claims['aud']), true);
+        return \in_array($expected, self::audiences($claims->value('aud')), true);
     }
 
     /**
@@ -134,30 +127,27 @@ final class Jwt
     }
 
     /**
-     * Decodes the claims in array mode, or returns null when they are not a JSON object in UTF-8 whose registered
-     * claims have their JSON type. The same check serves the signature and the verification.
-     *
-     * @return array<mixed>|null
+     * Reads the claims, or returns null when they are not a JSON object in UTF-8 whose registered claims have their
+     * JSON type. The same check serves the signature and the verification.
      */
-    private static function wellTypedClaims(string $claimsJson): ?array
+    private static function wellTypedClaims(string $claimsJson): ?JsonObject
     {
-        $claims = Json::object($claimsJson);
+        $claims = JsonObject::fromJson($claimsJson);
         if ($claims === null) {
             return null;
         }
 
-        foreach (get_object_vars($claims) as $name => $value) {
+        foreach ($claims->members() as $name => $value) {
             if (!self::hasItsType($name, $value)) {
                 return null;
             }
         }
 
-        return Json::members($claimsJson);
+        return $claims;
     }
 
     /**
-     * The JSON type of each registered claim. The claims are decoded without the array mode: a JSON array is
-     * a list and a JSON object a `\stdClass`, so that `{"0":"b"}` is never taken for an array.
+     * The JSON type of each registered claim: a JSON object is never taken for the array that `aud` may be.
      */
     private static function hasItsType(int|string $name, mixed $value): bool
     {
@@ -179,12 +169,10 @@ final class Jwt
     /**
      * At the signature only: no value of `iss`, `sub` or `aud` contains `:` without starting with a URI
      * scheme. The claims are well typed: `iss` and `sub` are strings, `aud` a string or a list of strings.
-     *
-     * @param array<mixed> $claims
      */
-    private static function followsTheUriRule(array $claims): bool
+    private static function followsTheUriRule(JsonObject $claims): bool
     {
-        $values = [$claims['iss'] ?? '', $claims['sub'] ?? '', ...self::audiences($claims['aud'] ?? [])];
+        $values = [$claims->value('iss') ?? '', $claims->value('sub') ?? '', ...self::audiences($claims->value('aud') ?? [])];
 
         return preg_grep(self::NOT_A_URI, $values) === [];
     }
