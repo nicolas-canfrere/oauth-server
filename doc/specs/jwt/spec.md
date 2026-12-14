@@ -89,14 +89,14 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 | INV-11 | Le chargement MUST être refusé avec `unsupported_key` si `kty` n'est pas `oct`, `RSA` ou `EC`, si `use` est présent et ne vaut pas `sig`, ou si `key_ops` contient une autre valeur que `sign` et `verify` ; et avec `malformed_key` si `key_ops` n'est pas un tableau de chaînes ou contient un doublon [RFC7517-4.3-1, RFC7517-4.3-2, RFC7517-4.3-4] | SC-14 |
 | INV-12 | Au chargement, un membre inconnu de la JWK MUST être ignoré, et d'un membre écrit deux fois, seule la dernière valeur MUST compter [RFC7517-4-1, RFC7517-4-2] | SC-15 |
 | INV-13 | Une clé publique, ou une clé dont `key_ops` est présent et ne contient pas `sign`, MUST NEVER signer : refus `key_cannot_sign`. Une clé dont `key_ops` est présent et ne contient pas `verify` MUST NEVER vérifier : refus `key_cannot_verify` [RFC7517-4.3-4] | SC-16 |
-| INV-14 | La forme publique d'une clé `RSA` ou `EC` MUST être un objet JSON qui contient, dans cet ordre, `kty`, `alg`, `kid` s'il était présent, puis `n` et `e`, ou `crv`, `x` et `y`, et aucun autre membre. Pour une clé `oct`, la demande MUST être refusée avec `no_public_form` [RFC9864-7-2, RFC7517-4.3-3, RFC7517-9.2-1, RFC7518-2-1, RFC7518-6.2.1-2] | SC-17 |
+| INV-14 | La forme publique d'une clé `RSA` ou `EC` MUST être un objet JSON qui contient, dans cet ordre, `kty`, `alg`, `kid` s'il était présent, puis `n` et `e`, ou `crv`, `x` et `y`, et aucun autre membre. Pour une clé `oct`, la demande MUST être refusée avec `no_public_form` [RFC9864-7-2, RFC7517-4.3-3, RFC7517-9.2-1, RFC7518-2-1, RFC7518-6.2.1-2]. Remplacé par `doc/specs/keys/spec.md`, INV-05 | SC-17 |
 | INV-15 | Le message d'un refus et la sortie d'une commande MUST NEVER contenir un membre `k`, `d`, `p`, `q`, `dp`, `dq` ou `qi` de la JWK, ni sous sa forme base64url, ni sous la forme de ses octets décodés [RFC7517-9.2-1] | SC-18 |
 
 **Signer**
 
 | Id | Rule | Verified by |
 |---|---|---|
-| INV-16 | Un JWT produit MUST avoir pour en-tête exactement les octets `{"alg":"<algorithme de la clé>","typ":"<type>"}`, sans autre paramètre ni espace, et trois parties en base64url strict [RFC7515-5.1-1, RFC7515-4.1.11-2, RFC7515-4.1.11-3, RFC7519-5.2-1, RFC7519-7.1-1, RFC8725-3.1-2] | SC-05 |
+| INV-16 | Un JWT produit MUST avoir pour en-tête exactement les octets `{"alg":"<algorithme de la clé>","typ":"<type>"}`, sans autre paramètre ni espace, et trois parties en base64url strict [RFC7515-5.1-1, RFC7515-4.1.11-2, RFC7515-4.1.11-3, RFC7519-5.2-1, RFC7519-7.1-1, RFC8725-3.1-2]. Remplacé par `doc/specs/keys/spec.md`, INV-10 | SC-05 |
 | INV-17 | La signature d'une entrée de signature avec une clé `HS256` MUST être son HMAC SHA-256, et avec une clé `RS256` sa signature RSASSA-PKCS1-v1_5 SHA-256 : pour les vecteurs `HS256` et `RS256`, elle MUST être égale, octet pour octet, à la signature publiée [RFC7519-8-1, RFC7519-8-3] | SC-02 |
 | INV-18 | Une signature `ES256` produite MUST faire exactement 64 octets : R puis S, chacun sur 32 octets, complété à gauche par des octets nuls [RFC7518-3.4-1, RFC7518-3.4-2, RFC7519-8-3] | SC-03, SC-04 |
 | INV-19 | La signature d'un JWT MUST être refusée avec `invalid_type` si le type donné est vide ou contient un autre caractère que les lettres `A` à `Z` et `a` à `z`, les chiffres, `+`, `-`, `.` et `_`. Un type préfixé par `application/` est donc refusé [RFC7515-4.1.9-1, RFC8725-3.11-1] | SC-19 |
@@ -422,6 +422,7 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 - Supersedes: none
 
 #### DEC-16 — `kid` est lu sans servir, `cty` est ignoré
+Remplacé par `doc/specs/keys/spec.md`, DEC-09 et DEC-10
 - Choice: à la vérification, `kid` doit être une chaîne s'il est présent (INV-24) et ne choisit aucune clé ; `cty` est
   ignoré (INV-29). À la signature, ni l'un ni l'autre n'est écrit (INV-16).
 - Rejected alternatives: écrire le `kid` de la clé dans l'en-tête ; refuser un jeton qui porte `cty`.
@@ -440,6 +441,7 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 - Supersedes: none
 
 #### DEC-18 — Seule la forme publique d'une clé s'écrit
+Remplacé par `doc/specs/keys/spec.md`, DEC-05
 - Choice: une clé `RSA` ou `EC` rend sa forme publique en JWK, par une opération du domaine (CON-07). Rien n'écrit
   une clé privée ou secrète, et rien ne génère de clé.
 - Rejected alternatives: écrire aussi la forme privée ; une troisième commande qui écrit la forme publique ; ne rien
@@ -607,6 +609,7 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 ### 5.1 Synchronous APIs
 
 #### CON-01 — Commande console `app:jwt:sign`
+Remplacé par `doc/specs/keys/spec.md`, CON-02
 
 ```text
 bin/console app:jwt:sign --key=<fichier> [--alg=<algorithme>] --typ=<type> <claims>
@@ -629,6 +632,7 @@ bin/console app:jwt:sign --key=<fichier> [--alg=<algorithme>] --typ=<type> <clai
 - Version : 1.
 
 #### CON-02 — Commande console `app:jwt:verify`
+Remplacé par `doc/specs/keys/spec.md`, CON-03
 
 ```text
 bin/console app:jwt:verify --key=<fichier> [--alg=<algorithme>] --typ=<type>
@@ -687,6 +691,7 @@ Les handlers ne rendent et ne lèvent aucun type de `Core/Domain`. `VerifyJwtHan
 Version : 1.
 
 #### CON-04 — Motifs de refus et ordre des contrôles
+Remplacé par `doc/specs/keys/spec.md`, CON-05
 
 Le motif est une chaîne. La liste est fermée.
 
@@ -740,6 +745,7 @@ vérifie pas avec la partie publique de la clé (INV-41).
 Version : 1.
 
 #### CON-07 — Forme publique d'une clé
+Remplacé par `doc/specs/keys/spec.md`, CON-07
 
 Opération du domaine, sur une clé chargée. Elle n'a ni handler ni commande.
 
@@ -989,6 +995,7 @@ Scenario Outline: Convertir une signature ECDSA
 ```
 
 ### SC-05 — Signer un JWT HS256
+Remplacé par `doc/specs/keys/spec.md`, SC-08
 Verifies: INV-16, INV-20
 ```gherkin
 Scenario: Signature nominale
@@ -1200,6 +1207,7 @@ Scenario Outline: Opération non permise
 ```
 
 ### SC-17 — La forme publique d'une clé
+Remplacé par `doc/specs/keys/spec.md`, SC-05
 Verifies: INV-14
 ```gherkin
 Scenario: Clé RSA avec kid

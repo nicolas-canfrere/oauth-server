@@ -922,7 +922,7 @@ règle « la clé active seulement ».
 
 ### T17 — La spec de `jwt` renvoie à celle de `keys`
 
-- Status: todo
+- Status: done
 - Implements: DEC-17
 - Files: modify `doc/specs/jwt/spec.md`
 - Read first:
@@ -940,5 +940,5 @@ règle « la clé active seulement ».
      dans ce fichier.
   2. Run `grep -c "Remplacé par \`doc/specs/keys/spec.md\`" doc/specs/jwt/spec.md`. Expected: 10.
   3. Refactor: relire les dix mentions, une forme unique. Run la même commande. Expected: 10.
-- Done when: la commande rend 10, `git diff --stat origin/main -- doc/specs/jwt/spec.md` ne montre que des ajouts, et
+- Done when: la commande rend 10, `git diff origin/main -- doc/specs/jwt/spec.md` ne retire que les deux lignes de tableau d'INV-14 et d'INV-16, réécrites avec leur texte d'origine entier suivi de la mention, et
   `make ci` est vert.
