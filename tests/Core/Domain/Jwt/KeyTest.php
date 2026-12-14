@@ -512,20 +512,22 @@ final class KeyTest extends TestCase
     {
         $member = RfcVectors::member(...);
 
-        yield 'RSA key with kid' => [
-            RfcVectors::jwkJson('rfc7520-41'),
+        $ecPublicForm = '{"kty":"EC","use":"sig","alg":"ES256","crv":"P-256","x":"' . $member('rfc7515-a3', 'x') . '","y":"' . $member('rfc7515-a3', 'y') . '"}';
+
+        yield 'private RSA key with a kid whose slash is escaped' => [
+            self::rsaVariant(['kid' => 'a/b']),
             'RS256',
-            '{"kty":"RSA","alg":"RS256","kid":"bilbo.baggins@hobbiton.example","n":"' . $member('rfc7520-41', 'n') . '","e":"AQAB"}',
+            '{"kty":"RSA","use":"sig","alg":"RS256","kid":"a\/b","n":"' . $member('rfc7515-a2', 'n') . '","e":"AQAB"}',
         ];
-        yield 'EC key without kid' => [
+        yield 'private EC key without kid' => [
             RfcVectors::jwkJson('rfc7515-a3'),
             'ES256',
-            '{"kty":"EC","alg":"ES256","crv":"P-256","x":"' . $member('rfc7515-a3', 'x') . '","y":"' . $member('rfc7515-a3', 'y') . '"}',
+            $ecPublicForm,
         ];
-        yield 'complete private RSA key without kid' => [
-            RfcVectors::jwkJson('rfc7515-a2'),
-            'RS256',
-            '{"kty":"RSA","alg":"RS256","n":"' . $member('rfc7515-a2', 'n') . '","e":"AQAB"}',
+        yield 'public EC key with key_ops' => [
+            RfcVectors::jwkJson('rfc7515-a3', ['key_ops' => ['verify']], ['d']),
+            'ES256',
+            $ecPublicForm,
         ];
     }
 

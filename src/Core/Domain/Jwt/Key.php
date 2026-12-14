@@ -70,6 +70,7 @@ final class Key
 
         return json_encode([
             'kty' => $this->algorithm->keyType(),
+            'use' => 'sig',
             'alg' => $this->algorithm->value,
             ...($this->kid === null ? [] : ['kid' => $this->kid]),
             ...$this->publicMembers,

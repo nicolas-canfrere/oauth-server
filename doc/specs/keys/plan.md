@@ -271,7 +271,7 @@ règle « la clé active seulement ».
 
 ### T03 — La forme publique porte `use`
 
-- Status: todo
+- Status: done
 - Implements: INV-05, SC-05, CON-07, DEC-10
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`
 - Read first:
