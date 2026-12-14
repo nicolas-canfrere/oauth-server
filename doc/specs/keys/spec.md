@@ -1,9 +1,9 @@
 ---
 feature: keys
 status: approved
-state: in-progress
+state: done
 created: 2026-12-14
-completed: none
+completed: 2026-12-14
 brief: doc/specs/keys/brief.md
 ticket: none
 services: oauth-server
