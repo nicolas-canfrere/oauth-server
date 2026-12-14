@@ -331,7 +331,7 @@ règle « la clé active seulement ».
 
 ### T05 — Créer une clé et écrire sa JWK privée
 
-- Status: todo
+- Status: done
 - Implements: INV-06, INV-07, INV-08, INV-09, SC-06 (scénario « une clé de chaque algorithme », et le refus au niveau du domaine), SC-07, CON-08, DEC-05, DEC-20
 - Files: create `src/Core/Domain/Jwt/KeyGenerator.php`, `tests/Core/Domain/Jwt/KeyGeneratorTest.php`,
   `tests/Support/Jwt/PaddedEcKeys.php`
