@@ -12,6 +12,7 @@ return App::config([
             'bind' => [
                 '$encryptionSecret' => '%env(KEY_ENCRYPTION_SECRET)%',
                 '$announcementDelay' => '%env(int:KEY_ANNOUNCEMENT_DELAY)%',
+                '$retentionDelay' => '%env(int:KEY_RETENTION_DELAY)%',
             ],
         ],
         'App\\' => [

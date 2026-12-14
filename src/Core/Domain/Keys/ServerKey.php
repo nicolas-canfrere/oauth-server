@@ -39,4 +39,13 @@ final readonly class ServerKey
     {
         return $this->createdAt + $announcement->seconds;
     }
+
+    /**
+     * The first instant at which a retired key can be pruned. Only a retired key has a retirement instant to count
+     * from: it is asked of no other.
+     */
+    public function removableAt(Delay $retention): int
+    {
+        return $this->retiredAt + $retention->seconds;
+    }
 }

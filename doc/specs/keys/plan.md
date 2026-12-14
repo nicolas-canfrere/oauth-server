@@ -715,7 +715,7 @@ règle « la clé active seulement ».
 
 ### T12 — Lister les clés
 
-- Status: todo
+- Status: done
 - Implements: INV-33 (liste), SC-25 (délais négatifs, liste), CON-04, CON-12, DEC-21
 - Files: create `src/Core/Application/Keys/ListKeysQuery.php`, `src/Core/Application/Keys/ListKeysHandler.php`,
   `src/Core/Application/Keys/ListedKey.php`, `tests/Core/Application/Keys/ListKeysHandlerTest.php` ; modify
