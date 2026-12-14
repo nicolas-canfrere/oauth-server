@@ -559,6 +559,120 @@ final class KeyTest extends TestCase
         self::assertSame(RefusalReason::NoPublicForm, $refusal->reason);
     }
 
+    #[Test]
+    public function it_should_compute_the_thumbprint_published_by_rfc_7638(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(self::rfc7638Jwk(['alg' => 'RS256', 'kid' => '2011-04-29']), null);
+
+        // WHEN
+        $thumbprint = $key->thumbprint();
+
+        // THEN
+        self::assertSame('NzbLsXh8uDCcd-6MNwXF4W_7noWXFZAfHkxZsRGC9Xs', $thumbprint);
+    }
+
+    #[Test]
+    public function it_should_compute_the_thumbprint_of_an_ec_key(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a3'), 'ES256');
+
+        // WHEN
+        $thumbprint = $key->thumbprint();
+
+        // THEN
+        self::assertSame('oKIywvGUpTVTyxMQ3bwIIeQUudfr_CkLMjCE19ECD-U', $thumbprint);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function sameKeysWrittenOtherwise(): iterable
+    {
+        yield 'RSA private key and its public key' => [RfcVectors::jwkJson('rfc7515-a2'), RfcVectors::publicJwkJson('rfc7515-a2'), 'RS256'];
+        yield 'EC private key and its public key' => [RfcVectors::jwkJson('rfc7515-a3'), RfcVectors::jwkJson('rfc7515-a3', remove: ['d']), 'ES256'];
+        yield 'RSA key with kid, use and an unknown member' => [
+            RfcVectors::jwkJson('rfc7515-a2'),
+            RfcVectors::jwkJson('rfc7515-a2', ['kid' => 'a', 'use' => 'sig', 'x-unknown' => '/']),
+            'RS256',
+        ];
+        yield 'EC key with alg and key_ops' => [
+            RfcVectors::jwkJson('rfc7515-a3'),
+            RfcVectors::jwkJson('rfc7515-a3', ['alg' => 'ES256', 'key_ops' => ['sign', 'verify']]),
+            'ES256',
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('sameKeysWrittenOtherwise')]
+    public function it_should_compute_the_same_thumbprint_whatever_the_other_members_of_the_jwk(
+        string $jwk,
+        string $otherJwk,
+        string $algorithm,
+    ): void {
+        // GIVEN
+        $key = Key::fromJwk($jwk, $algorithm);
+        $sameKey = Key::fromJwk($otherJwk, $algorithm);
+
+        // WHEN
+        $thumbprints = [$key->thumbprint(), $sameKey->thumbprint()];
+
+        // THEN
+        self::assertSame($thumbprints[0], $thumbprints[1]);
+    }
+
+    #[Test]
+    public function it_should_refuse_the_thumbprint_of_a_symmetric_key(): void
+    {
+        // GIVEN
+        $key = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a1'), 'HS256');
+
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => $key->thumbprint());
+
+        // THEN
+        self::assertSame(RefusalReason::NoPublicForm, $refusal->reason);
+    }
+
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function nonMinimalKeys(): iterable
+    {
+        yield 'RSA exponent with a leading zero byte' => [self::rfc7638Jwk(['e' => 'AAEAAQ']), 'RS256'];
+        yield 'EC coordinate with a leading zero byte' => [
+            self::ecVariant(['x' => RfcVectors::b64("\x00" . RfcVectors::bytes('rfc7515-a3', 'x'))]),
+            'ES256',
+        ];
+    }
+
+    #[Test]
+    #[DataProvider('nonMinimalKeys')]
+    public function it_should_refuse_to_load_a_key_that_is_not_in_its_minimal_writing(string $jwk, string $algorithm): void
+    {
+        // WHEN
+        $refusal = self::captureRefusal(static fn() => Key::fromJwk($jwk, $algorithm));
+
+        // THEN
+        self::assertSame(RefusalReason::MalformedKey, $refusal->reason);
+    }
+
+    /**
+     * The public RSA key of RFC 7638, section 3.1.
+     *
+     * @param array<string, string> $set
+     */
+    private static function rfc7638Jwk(array $set = []): string
+    {
+        return json_encode([
+            'kty' => 'RSA',
+            'n' => '0vx7agoebGcQSuuPiLJXZptN9nndrQmbXEps2aiAFbWhM78LhWx4cbbfAAtVT86zwu1RK7aPFFxuhDR1L6tSoc_BJECPebWKRXjBZCiFV4n3oknjhMstn64tZ_2W-5JsGY4Hc5n9yBXArwl93lqt7_RN5w6Cf0h4QyQ5v-65YGjQR0_FDW2QvzqY368QQMicAtaSqzs8KJZgnYb9c7d0zgdAZHzu6qMQvRL5hajrn1n91CbOpbISD08qNLyrdkt-bFTWhAI4vMQFh6WeZu0fM4lFd2NcRwr3XPksINHaQ-G_xBniIqbw0Ls1jF44-csFCur-kEgU8awapJzKnqDKgw',
+            'e' => 'AQAB',
+            ...$set,
+        ], \JSON_THROW_ON_ERROR);
+    }
+
     /**
      * Splits the JWS of the vector into its signing input and the raw bytes of its signature.
      *

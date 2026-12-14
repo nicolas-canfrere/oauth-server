@@ -76,6 +76,22 @@ final class Key
         ], \JSON_THROW_ON_ERROR);
     }
 
+    /**
+     * The RFC 7638 thumbprint: SHA-256 of the required members only, in lexicographic order, without white space. The
+     * values are base64url or fixed words, so they need no escaping.
+     */
+    public function thumbprint(): string
+    {
+        $members = $this->publicMembers;
+        $hashed = match ($this->algorithm->keyType()) {
+            'RSA' => \sprintf('{"e":"%s","kty":"RSA","n":"%s"}', $members['e'], $members['n']),
+            'EC' => \sprintf('{"crv":"%s","kty":"EC","x":"%s","y":"%s"}', $members['crv'], $members['x'], $members['y']),
+            default => throw new RefusalException(RefusalReason::NoPublicForm, 'A symmetric key has no thumbprint.'),
+        };
+
+        return Base64Url::encode(hash('sha256', $hashed, true));
+    }
+
     public function canSign(): bool
     {
         return $this->signer !== null && $this->allows('sign');

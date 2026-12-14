@@ -238,7 +238,7 @@ règle « la clé active seulement ».
 
 ### T02 — L'empreinte d'une clé
 
-- Status: todo
+- Status: done
 - Implements: INV-01, INV-02, INV-03, INV-04, SC-01, SC-02, SC-03, SC-04, DEC-01, DEC-15
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `tests/Core/Domain/Jwt/KeyTest.php`
 - Read first:
