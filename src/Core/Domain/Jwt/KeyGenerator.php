@@ -28,8 +28,7 @@ final class KeyGenerator
             default => throw new RefusalException(RefusalReason::UnsupportedAlgorithm, 'No signing key can be generated for this algorithm.'),
         };
 
-        /** @var \OpenSSLAsymmetricKey $key */
-        $key = openssl_pkey_new($options);
+        $key = openssl_pkey_new($options) ?: throw new \RuntimeException('OpenSSL cannot generate a key.');
 
         return self::privateJwk($key, Algorithm::from($algorithm));
     }
