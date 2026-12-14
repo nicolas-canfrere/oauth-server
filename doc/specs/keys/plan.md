@@ -89,7 +89,7 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 | modify | `tests/Core/Domain/Jwt/KeyTest.php` | Tests de l'empreinte et de la forme publique | SC-01 à SC-05 | T02, T03 |
 | modify | `src/Core/Domain/Jwt/Jwt.php` | En-tête avec `kid` ; vérification avec un JWK Set | INV-10, INV-20, INV-21 | T04, T06 |
 | modify | `tests/Core/Application/Jwt/SignJwtHandlerTest.php` | En-tête avec `kid` | SC-08 | T04 |
-| modify | `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`, `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php` | En-têtes attendus ; `--server-key`, `--jwks` | SC-08, SC-33 | T04, T07, T15 |
+| modify | `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`, `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php` | En-têtes attendus ; `--server-key`, `--jwks` | SC-08, SC-33 | T04, T07, T15, T20 |
 | create | `src/Core/Domain/Jwt/KeyGenerator.php` | Création d'une clé, JWK privée générée | INV-06 à INV-09, CON-08 | T05 |
 | create | `tests/Core/Domain/Jwt/KeyGeneratorTest.php`, `tests/Support/Jwt/PaddedEcKeys.php` | Tests et clés K-PAD | SC-06, SC-07 | T05 |
 | modify | `src/Core/Domain/Jwt/RefusalReason.php` | Motifs nouveaux, ajoutés par la tâche qui s'en sert | CON-05 | T06, T08, T09, T10 |
@@ -118,7 +118,7 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 | modify | `config/services.php` | Liaison des trois réglages aux handlers | CON-12 | T08, T09, T12 |
 | create | `src/UserInterface/Cli/GenerateKeyConsoleCommand.php`, `ActivateKeyConsoleCommand.php`, `PruneKeysConsoleCommand.php`, `RemoveKeyConsoleCommand.php`, `ListKeysConsoleCommand.php` | Commandes des clés | CON-01 | T14 |
 | create | `tests/UserInterface/Cli/KeyConsoleCommandsTest.php` | Tests | SC-29, SC-30, SC-31 | T14 |
-| modify | `src/UserInterface/Cli/SignJwtConsoleCommand.php` | `--server-key` | CON-02, INV-54 | T15 |
+| modify | `src/UserInterface/Cli/SignJwtConsoleCommand.php` | `--server-key` | CON-02, INV-54 | T15, T20 |
 | create | `src/UserInterface/Http/GetJwkSetController.php` | Route | CON-06 | T16 |
 | create | `tests/UserInterface/Http/GetJwkSetControllerTest.php`, `tests/UserInterface/KeySecretsTest.php` | Tests de la route, de bout en bout, et des fuites | SC-25, SC-26, SC-32, SC-33 | T16 |
 | modify | `config/packages/nelmio_api_doc.php`, `openapi.yaml` | Tag de la route ; fichier régénéré par `make openapi` | CON-06 | T16 |
@@ -147,10 +147,10 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 
 ## Definition of Done
 
-- [x] The test suite passes.
-- [x] Each check of "Commands" passes: `make ci` est vert.
+- [ ] The test suite passes.
+- [ ] Each check of "Commands" passes: `make ci` est vert.
 - [x] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/keys/plan.md | sort -u); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien.
-- [x] No spec id and no task id in the code: `git diff origin/main -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
+- [ ] No spec id and no task id in the code: `git diff origin/main -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
 - [x] Each INV-nn of the spec is checked by at least one test: la matrice `doc/specs/keys/plan-traceability.md` associe chaque INV-nn à ses tests, sans ligne `missing` ni `partial`, et la commande de la ligne précédente ne rend rien. Cette matrice est écrite par `spec-flow` avant l'approbation du plan : aucune tâche ne la crée ni ne la modifie.
 - [x] No file outside "Files to touch" changed: `git diff --name-only origin/main`, hors `doc/specs/keys/`, que `spec-flow` écrit.
 - [x] No dependency outside section 4.2 of the spec was added: `git diff origin/main -- composer.json`.
@@ -169,7 +169,7 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 - [x] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff origin/main -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien, et `git diff --name-only --diff-filter=A origin/main -- tests | xargs grep -L '#\[Test\]'` ne rend que des fichiers sans test (doubles, suite abstraite, données).
 - [x] Le double du port est sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` : `git diff --name-only --diff-filter=A origin/main -- tests src`.
 - [x] Nommage (`AGENTS.md:49`) : `git diff --name-only --diff-filter=A origin/main -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; chaque `*Handler.php` ajouté a son `*Command.php` ou son `*Query.php` du même préfixe ; l'interface du port finit par `Interface` et l'exception par `Exception`.
-- [x] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112`) : `git log origin/main..HEAD --format=%s`.
+- [ ] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112`) : `git log origin/main..HEAD --format=%s`.
 - [x] `openapi.yaml` est régénéré dans le commit qui ajoute la route : `make openapi-check` passe.
 - [x] La migration porte un commentaire pour la table et pour chacune de ses sept colonnes : `git diff origin/main -- migrations | grep -c 'COMMENT ON'` rend 8. Leur langue, l'anglais, et leur forme (`doc/modules/postgresql.md:14-26`) se relisent dans ce diff.
 - [x] Un cas d'usage se teste par son handler, et l'adaptateur contre PostgreSQL : `grep -L 'Handler' tests/Core/Application/Keys/*Test.php tests/Core/Application/Jwt/*WithServerKey*Test.php tests/Core/Application/Jwt/*WithKeySet*Test.php` ne rend rien, et `grep -c 'extends AbstractKeyStoreTestCase' tests/Infrastructure/Persistence/DbalKeyStoreTest.php tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStoreTest.php` rend 1 pour chacun.
@@ -1032,3 +1032,25 @@ règle « la clé active seulement ».
      Expected: pass.
 - Done when: `grep -rnE 'getErrorOutput|file_get_contents\(|invalid_usage.;' src/UserInterface/Cli` ne rend que des
   lignes de `ConsoleProtocol.php`, `git status --short tests` ne rend rien, et `make ci MUTATION_THREADS=1` est vert.
+
+### T20 — Un `--alg` vide avec `--server-key` est un usage incorrect
+
+- Status: todo
+- Implements: INV-54, SC-33 (ligne « `app:jwt:sign --server-key --alg=`, valeur vide »), CON-02, DEC-28. Tâche ajoutée au contrôle de dérive (X6).
+- Files: modify `src/UserInterface/Cli/SignJwtConsoleCommand.php`, `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
+- Read first:
+  - `doc/specs/keys/spec.md`, INV-54, CON-02, DEC-28, SC-33.
+  - `src/UserInterface/Cli/SignJwtConsoleCommand.php`, `serverKeyCommand` — c'est là que l'absence de `--alg` se contrôle.
+  - `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`, `invalidUsages` — le fournisseur à compléter.
+- Test first: `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
+  - SC-33 : une ligne `server key with an empty algorithm` dans `invalidUsages`, avec `--server-key`, `--alg` valant
+    la chaîne vide, `--typ` et des claims corrects. `it_should_refuse_an_invalid_usage`.
+- Steps:
+  1. Write the test row. Run `make test R=tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`. Expected: fail, la
+     sortie d'erreur commence par `no_active_key:`.
+  2. Dans `serverKeyCommand`, un algorithme vide rend `null`, comme un algorithme absent. Compléter le docblock. Le
+     chemin de `--key` ne change pas.
+  3. Run `make test`. Expected: pass. Run `make ci MUTATION_THREADS=1`. Expected: pass.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour. Run
+     `make ci MUTATION_THREADS=1`. Expected: pass.
+- Done when: la nouvelle ligne du test passe et `make ci MUTATION_THREADS=1` est vert.

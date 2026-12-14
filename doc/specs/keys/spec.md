@@ -155,7 +155,7 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 | INV-51 | Cette réponse 200 MUST porter un `Cache-Control` avec `public` et `max-age=N`, où N est le plus petit de 3 600 et du délai d'annonce | SC-26 |
 | INV-52 | En cas de succès, une commande du CON-01 MUST écrire elle-même sur la sortie standard les lignes de son contrat et rien d'autre, et rendre le code 0 | SC-29, SC-31 |
 | INV-53 | En cas de refus, une commande du CON-01 MUST rendre le code 1, ne rien écrire elle-même sur la sortie standard, et écrire sur la sortie d'erreur une ligne qui commence par le motif suivi de `:`. Un argument manquant ou donné vide MUST se comporter comme un refus de motif `invalid_usage`. Ce que Symfony Console rejette lui-même avant d'appeler la commande (option inconnue, argument en trop) n'est pas un refus au sens de cette règle | SC-30 |
-| INV-54 | `app:jwt:sign` MUST exiger exactement une de `--key` et `--server-key`, et `--alg` avec `--server-key`. `app:jwt:verify` MUST exiger exactement une de `--key` et `--jwks`, et refuser `--alg` avec `--jwks`. Un fichier `--jwks` illisible, ou une de ces règles violée, MUST se comporter comme un refus de motif `invalid_usage` | SC-33 |
+| INV-54 | `app:jwt:sign` MUST exiger exactement une de `--key` et `--server-key`, et `--alg` avec `--server-key`. `app:jwt:verify` MUST exiger exactement une de `--key` et `--jwks`, et refuser `--alg` avec `--jwks`. Avec `--server-key`, un `--alg` donné vide MUST compter comme absent (DEC-28). Un fichier `--jwks` illisible, ou une de ces règles violée, MUST se comporter comme un refus de motif `invalid_usage` | SC-33 |
 | INV-55 | Chaque événement du CON-13 MUST produire exactement un log, au niveau et avec le contexte que le CON-13 lui donne, sur le canal `app`. Un handler du CON-04 MUST NEVER produire d'autre log. Le log que le framework écrit pour une exception non rattrapée (CON-06) n'est pas un log de handler | SC-27 |
 | INV-56 | Le double en mémoire du stockage des clés et son adaptateur PostgreSQL MUST passer la même suite de contrat | SC-28 |
 | INV-57 | La table du CON-10 et chacune de ses colonnes MUST porter un commentaire, posé par la migration qui les crée. Sa langue, l'anglais, et sa forme sont des règles de relecture (`doc/modules/postgresql.md:14-26`) | SC-34 |
@@ -510,6 +510,34 @@ Les décisions suivantes ont été prises pendant la rédaction.
 - ADR: none
 - Supersedes: none
 
+Les décisions suivantes ont été prises par Nicolas au contrôle de dérive, le 14 décembre 2026.
+
+#### DEC-26 — Une panne d'OpenSSL à la création d'une clé n'est pas un refus
+- Choice: si `openssl_pkey_new` ne rend pas de clé, la création lève une exception qui n'est pas un refus, et qu'aucun
+  handler ni aucune commande ne rattrape (CON-01). Aucun scénario ne la vérifie.
+- Rejected alternatives: un motif de refus de plus dans le CON-05.
+- Reason: un refus répond à une demande de l'appelant. Ici la machine est en panne, comme quand la base ne répond pas.
+  La panne ne se provoque pas dans le processus des tests : PHP lit la configuration d'OpenSSL à son démarrage.
+- ADR: none
+- Supersedes: none
+
+#### DEC-27 — Le port du stockage suppose un `kid` nouveau à l'ajout
+- Choice: ajouter une clé dont le `kid` est déjà enregistré est hors du contrat du port. Le double en mémoire remplace
+  la clé, PostgreSQL refuse l'écriture par sa clé primaire, et la suite de contrat (INV-56) ne couvre pas ce cas.
+- Rejected alternatives: un résultat « déjà présente » rendu par l'ajout ; un double qui lève une exception.
+- Reason: le `kid` est l'empreinte d'une clé qui vient d'être tirée au hasard (DEC-01) : le cas ne se produit pas, et
+  la base empêcherait de toute façon d'écraser une clé.
+- ADR: none
+- Supersedes: none
+
+#### DEC-28 — Avec `--server-key`, un `--alg` vide compte comme absent
+- Choice: `app:jwt:sign --server-key --alg=` est refusé avec `invalid_usage` (INV-54).
+- Rejected alternatives: chercher une clé active pour un algorithme au nom vide, ce qui donne `no_active_key`.
+- Reason: `no_active_key` envoie l'opérateur chercher une clé, alors qu'il a oublié une valeur. Les arguments des
+  commandes des clés suivent déjà cette règle (INV-53). Les options reprises de `jwt` ne changent pas.
+- ADR: none
+- Supersedes: none
+
 ## 5. Contracts
 
 ### 5.1 Synchronous APIs
@@ -542,7 +570,7 @@ bin/console app:keys:list
   rejetés par Symfony Console, hors de ce contrat.
 - Succès : INV-52. Refus : INV-53.
 - Une panne de la base pendant une commande est hors de ce contrat : l'exception n'est pas rattrapée, et Symfony
-  Console rend un code différent de 0.
+  Console rend un code différent de 0. Il en va de même quand OpenSSL échoue à tirer une clé (DEC-26).
 - Version : 1.
 
 #### CON-02 — Commande console `app:jwt:sign`
@@ -556,7 +584,7 @@ bin/console app:jwt:sign (--key=<fichier> [--alg=<algorithme>] | --server-key --
 | Entrée | Valeur |
 |---|---|
 | `--key`, `--alg`, `--typ`, `claims` | Comme `jwt` CON-01 |
-| `--server-key` | Sans valeur. Signer avec la clé active du serveur pour l'algorithme de `--alg`, alors obligatoire |
+| `--server-key` | Sans valeur. Signer avec la clé active du serveur pour l'algorithme de `--alg`, alors obligatoire et non vide |
 
 - Exactement une de `--key` et `--server-key` (INV-54).
 - Avec `--server-key`, les refus possibles sont `no_active_key`, `unreadable_key`, `invalid_configuration`,
@@ -807,7 +835,7 @@ Aucun déploiement à coordonner.
   purgée à un instant donné pour un délai de rétention donné (INV-27).
 - *Scellé* : scelle une JWK privée générée et ouvre une clé scellée (CON-11, INV-31), sous un secret de chiffrement
   qu'il contrôle (INV-32).
-- *Stockage des clés*, le port : ajouter une clé du serveur ; rendre une clé par son `kid` ; rendre toutes les clés
+- *Stockage des clés*, le port : ajouter une clé du serveur dont le `kid` n'est pas déjà enregistré (DEC-27) ; rendre une clé par son `kid` ; rendre toutes les clés
   dans l'ordre de l'INV-13 ; rendre la clé active d'un algorithme ; activer une clé à un instant, en une opération
   qui rend l'un de trois résultats : la clé n'existe pas ; la clé n'est pas annoncée ; la clé est activée,
   avec la clé du même algorithme qu'elle vient de retirer s'il y en avait une (INV-24, DEC-22) ; supprimer une clé
@@ -1691,6 +1719,7 @@ Scenario Outline: un usage incorrect
     | app:jwt:sign sans --key ni --server-key                |
     | app:jwt:sign --key=<fichier JWK> --server-key          |
     | app:jwt:sign --server-key, sans --alg                  |
+    | app:jwt:sign --server-key --alg=, valeur vide          |
     | app:jwt:verify sans --key ni --jwks                    |
     | app:jwt:verify --key=<fichier JWK> --jwks=<fichier JWK Set> |
     | app:jwt:verify --jwks=<fichier JWK Set> --alg=RS256    |
