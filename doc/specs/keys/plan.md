@@ -100,12 +100,12 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 | modify | `tests/Support/Jwt/TokenForge.php` | Jetons `ES256`, jetons avec `kid` | SC-12 à SC-15 | T06 |
 | modify | `src/UserInterface/Cli/VerifyJwtConsoleCommand.php` | `--jwks` | CON-03, INV-54 | T07 |
 | create | `src/Core/Domain/Keys/ServerKey.php`, `src/Core/Domain/Keys/KeySeal.php`, `src/Core/Domain/Keys/KeyStoreInterface.php` | Clé du serveur, scellé, port | INV-22, INV-30 à INV-32, CON-11 | T08 |
-| modify | `src/Core/Domain/Keys/ServerKey.php`, `src/Core/Domain/Keys/KeyStoreInterface.php` | État, instants permis, opérations du port | INV-23 à INV-28 | T09, T10, T11, T12, T13 |
+| modify | `src/Core/Domain/Keys/ServerKey.php`, `src/Core/Domain/Keys/KeyStoreInterface.php` | État, instants permis, opérations du port | INV-23 à INV-28 | T09, T10, T11, T12, T13, T18 |
 | create | `src/Core/Domain/Keys/KeyState.php`, `src/Core/Domain/Keys/Delay.php`, `src/Core/Domain/Keys/ActivationOutcome.php`, `src/Core/Domain/Keys/ActivationResult.php` | État, délai, résultat d'une activation | INV-23, INV-24, INV-33, DEC-22 | T09 |
 | create | `src/Infrastructure/Persistence/DbalKeyStore.php` | Adaptateur PostgreSQL | DEC-03, INV-56 | T08 |
-| modify | `src/Infrastructure/Persistence/DbalKeyStore.php` | Opérations du port | INV-24, INV-56 | T09, T10, T11, T13 |
+| modify | `src/Infrastructure/Persistence/DbalKeyStore.php` | Opérations du port | INV-24, INV-56 | T09, T10, T11, T13, T18 |
 | create | `tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStore.php`, `tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStoreTest.php`, `tests/Core/Domain/Keys/AbstractKeyStoreTestCase.php`, `tests/Infrastructure/Persistence/DbalKeyStoreTest.php` | Double, suite de contrat, tests de l'adaptateur | INV-56, SC-28 | T08 |
-| modify | les quatre fichiers ci-dessus | Opérations du port | SC-28 | T09, T10, T11, T13 |
+| modify | les quatre fichiers ci-dessus | Opérations du port | SC-28 | T09, T10, T11, T13, T18 (le double seul) |
 | create | `tests/Core/Domain/Keys/KeySealTest.php` | Tests du scellé | INV-31, SC-24 | T08 |
 | create | `src/Core/Application/Keys/KeyRefusedException.php` | Refus des handlers des clés | CON-04, DEC-24 | T08 |
 | create | `src/Core/Application/Keys/GenerateKeyCommand.php`, `GenerateKeyHandler.php` | Créer une clé | CON-04 | T08 |
@@ -122,6 +122,9 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 | create | `src/UserInterface/Http/GetJwkSetController.php` | Route | CON-06 | T16 |
 | create | `tests/UserInterface/Http/GetJwkSetControllerTest.php`, `tests/UserInterface/KeySecretsTest.php` | Tests de la route, de bout en bout, et des fuites | SC-25, SC-26, SC-32, SC-33 | T16 |
 | modify | `config/packages/nelmio_api_doc.php`, `openapi.yaml` | Tag de la route ; fichier régénéré par `make openapi` | CON-06 | T16 |
+| modify | `src/Core/Application/Keys/GenerateKeyHandler.php`, `ActivateKeyHandler.php`, `ListKeysHandler.php`, `PruneKeysHandler.php` | Les règles du cycle de vie se demandent à la clé | section 6 de la spec | T18 |
+| create | `src/UserInterface/Cli/ConsoleProtocol.php` | Refus et lecture des entrées, communs aux sept commandes | INV-53, INV-54 | T19 |
+| modify | les sept commandes de `src/UserInterface/Cli/` | Elles passent par `ConsoleProtocol` | INV-53, INV-54 | T19 |
 | modify | `doc/specs/jwt/spec.md` | Mentions « Remplacé par… » | DEC-17 | T17 |
 
 ### Files not to touch
@@ -141,14 +144,14 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 
 ## Definition of Done
 
-- [x] The test suite passes.
-- [x] Each check of "Commands" passes: `make ci` est vert.
+- [ ] The test suite passes.
+- [ ] Each check of "Commands" passes: `make ci` est vert.
 - [x] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/keys/plan.md | sort -u); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien.
-- [x] No spec id and no task id in the code: `git diff origin/main -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
+- [ ] No spec id and no task id in the code: `git diff origin/main -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
 - [x] Each INV-nn of the spec is checked by at least one test: la matrice `doc/specs/keys/plan-traceability.md` associe chaque INV-nn à ses tests, sans ligne `missing` ni `partial`, et la commande de la ligne précédente ne rend rien. Cette matrice est écrite par `spec-flow` avant l'approbation du plan : aucune tâche ne la crée ni ne la modifie.
-- [x] No file outside "Files to touch" changed: `git diff --name-only origin/main`, hors `doc/specs/keys/`, que `spec-flow` écrit.
+- [ ] No file outside "Files to touch" changed: `git diff --name-only origin/main`, hors `doc/specs/keys/`, que `spec-flow` écrit.
 - [x] No dependency outside section 4.2 of the spec was added: `git diff origin/main -- composer.json`.
-- [x] The app starts with the command "Run locally", and the nominal scenario SC-16 works by hand, les deux délais à 0
+- [ ] The app starts with the command "Run locally", and the nominal scenario SC-16 works by hand, les deux délais à 0
       dans `.env.local` :
       `make console CMD="app:keys:generate RS256"` écrit `<kid1> announced` ;
       `make console CMD="app:keys:activate <kid1>"` écrit `<kid1> active` ;
@@ -162,8 +165,8 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 - [x] Chaque test ajouté a ses blocs : dans `git diff origin/main -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
 - [x] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff origin/main -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien, et `git diff --name-only --diff-filter=A origin/main -- tests | xargs grep -L '#\[Test\]'` ne rend que des fichiers sans test (doubles, suite abstraite, données).
 - [x] Le double du port est sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` : `git diff --name-only --diff-filter=A origin/main -- tests src`.
-- [x] Nommage (`AGENTS.md:49`) : `git diff --name-only --diff-filter=A origin/main -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; chaque `*Handler.php` ajouté a son `*Command.php` ou son `*Query.php` du même préfixe ; l'interface du port finit par `Interface` et l'exception par `Exception`.
-- [x] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112`) : `git log origin/main..HEAD --format=%s`.
+- [ ] Nommage (`AGENTS.md:49`) : `git diff --name-only --diff-filter=A origin/main -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; chaque `*Handler.php` ajouté a son `*Command.php` ou son `*Query.php` du même préfixe ; l'interface du port finit par `Interface` et l'exception par `Exception`.
+- [ ] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112`) : `git log origin/main..HEAD --format=%s`.
 - [x] `openapi.yaml` est régénéré dans le commit qui ajoute la route : `make openapi-check` passe.
 - [x] La migration porte un commentaire pour la table et pour chacune de ses sept colonnes : `git diff origin/main -- migrations | grep -c 'COMMENT ON'` rend 8. Leur langue, l'anglais, et leur forme (`doc/modules/postgresql.md:14-26`) se relisent dans ce diff.
 - [x] Un cas d'usage se teste par son handler, et l'adaptateur contre PostgreSQL : `grep -L 'Handler' tests/Core/Application/Keys/*Test.php tests/Core/Application/Jwt/*WithServerKey*Test.php tests/Core/Application/Jwt/*WithKeySet*Test.php` ne rend rien, et `grep -c 'extends AbstractKeyStoreTestCase' tests/Infrastructure/Persistence/DbalKeyStoreTest.php tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStoreTest.php` rend 1 pour chacun.
@@ -942,3 +945,87 @@ règle « la clé active seulement ».
   3. Refactor: relire les dix mentions, une forme unique. Run la même commande. Expected: 10.
 - Done when: la commande rend 10, `git diff origin/main -- doc/specs/jwt/spec.md` ne retire que les deux lignes de tableau d'INV-14 et d'INV-16, réécrites avec leur texte d'origine entier suivi de la mention, et
   `make ci` est vert.
+
+### T18 — La clé du serveur porte les règles de son cycle de vie
+
+- Status: todo
+- Implements: section 6 de la spec (« *Clé du serveur* : […] Elle dit son état, si elle peut être activée à un instant donné […], et si elle peut être purgée à un instant donné »), INV-22, INV-23, INV-24, INV-27. Tâche ajoutée le 14 décembre 2026 après une revue d'architecture, avec l'accord de Nicolas : T09 et T12 avaient demandé des instants (`activableAt`, `removableAt`) là où la spec demande des réponses, et `removableAt` rend un instant faux pour une clé qui n'est pas retirée.
+- Files: modify `src/Core/Domain/Keys/ServerKey.php`, `src/Core/Application/Keys/GenerateKeyHandler.php`,
+  `src/Core/Application/Keys/ActivateKeyHandler.php`, `src/Core/Application/Keys/ListKeysHandler.php`,
+  `src/Core/Application/Keys/PruneKeysHandler.php`, `src/Infrastructure/Persistence/DbalKeyStore.php`,
+  `tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStore.php`
+- Read first:
+  - `doc/specs/keys/spec.md`, section 6 (« cycle de vie »), INV-22 à INV-27, DEC-18, DEC-22.
+  - Les sept fichiers de « Files », en entier.
+  - `tests/Core/Domain/Keys/AbstractKeyStoreTestCase.php`, `tests/Core/Application/Keys/ActivateKeyHandlerTest.php`,
+    `ListKeysHandlerTest.php`, `PruneKeysHandlerTest.php` — le comportement qui ne doit pas changer.
+- Test first: le comportement observable ne change pas, donc aucun test n'est ajouté ni modifié, et le double
+  `InMemoryKeyStore.php` est le seul fichier de `tests/` touché. Le filet est la suite existante, dont
+  `it_should_prune_every_due_key_in_creation_order_and_no_other`,
+  `it_should_list_each_key_with_its_state_and_its_next_permitted_instant` et la suite de contrat du port. Elle doit
+  être verte avant la première modification et après chaque étape. Si un mutant survit, la règle commune s'applique :
+  le code que rien ne demande se retire.
+- Steps:
+  1. Run `make test`. Expected: pass.
+  2. `ServerKey` garde son constructeur public et ses sept propriétés : l'adaptateur relit une ligne par lui, et les
+     tests s'en servent. Il gagne :
+     - `public static function announce(string $kid, string $algorithm, string $publicJwk, string $sealedPrivateJwk,
+       int $now): self` : une clé créée à `$now`, sans instant d'activation ni de retrait ;
+     - `public function activate(int $now): self` et `public function retire(int $now): self` : une copie de la clé
+       avec cet instant d'activation, ou cet instant de retrait, et les autres propriétés inchangées ;
+     - `public function isTooEarlyToActivate(int $now, Delay $announcement): bool` : vrai seulement pour une clé
+       annoncée, quand `$now` est strictement avant `activableAt` ;
+     - `public function isPrunable(int $now, Delay $retention): bool` : vrai seulement pour une clé retirée, quand
+       l'instant de retrait plus le délai est inférieur ou égal à `$now` ;
+     - `public function nextTransitionAt(Delay $announcement, Delay $retention): ?int` : `activableAt` pour une clé
+       annoncée, l'instant de retrait plus le délai pour une clé retirée, `null` pour une clé active.
+     `activableAt` reste publique : le message du refus en a besoin (INV-23). `removableAt` disparaît de l'interface
+     publique. `activate` et `retire` ne contrôlent pas l'état : INV-24 confie ce contrôle à l'opération du stockage,
+     et le docblock de chacune le dit.
+  3. `GenerateKeyHandler` crée la clé par `ServerKey::announce`. `ActivateKeyHandler` refuse avec
+     `isTooEarlyToActivate` quand la commande ne force pas, et choisit le niveau `warning` avec la même méthode ; sa
+     méthode privée `isTooEarly` disparaît. `PruneKeysHandler` appelle `isPrunable` ; `isDue` disparaît.
+     `ListKeysHandler` appelle `nextTransitionAt` au lieu de son `match`.
+  4. `DbalKeyStore::activate` garde son verrou, sa transaction, ses contrôles et l'ordre de ses écritures (le retrait
+     avant l'activation, à cause de l'index unique). Il construit les deux clés par `retire` et `activate`, et les
+     écrit par une seule méthode privée qui met à jour `activated_at` et `retired_at` de la ligne du `kid`.
+     `InMemoryKeyStore::activate` utilise les mêmes méthodes ; sa méthode privée `withInstants` disparaît.
+  5. Run `make test`. Expected: pass, with the same number of tests as in step 1. Run `make ci MUTATION_THREADS=1`.
+     Expected: pass.
+- Done when: `grep -rn 'removableAt' src tests` ne rend rien, `grep -rn 'KeyState' src/Core/Application` ne rend rien,
+  `git status --short tests` ne montre que `InMemoryKeyStore.php`, et `make ci MUTATION_THREADS=1` est vert.
+
+### T19 — Un seul protocole pour les commandes console
+
+- Status: todo
+- Implements: INV-53, INV-54, CON-01, CON-02, CON-03. Tâche ajoutée le 14 décembre 2026 après une revue d'architecture, avec l'accord de Nicolas : la méthode `refuse` est recopiée dans sept commandes, la constante `INVALID_USAGE` dans cinq, la lecture d'un fichier dans deux.
+- Files: create `src/UserInterface/Cli/ConsoleProtocol.php` ; modify
+  `src/UserInterface/Cli/ActivateKeyConsoleCommand.php`, `src/UserInterface/Cli/GenerateKeyConsoleCommand.php`,
+  `src/UserInterface/Cli/ListKeysConsoleCommand.php`, `src/UserInterface/Cli/PruneKeysConsoleCommand.php`,
+  `src/UserInterface/Cli/RemoveKeyConsoleCommand.php`, `src/UserInterface/Cli/SignJwtConsoleCommand.php`,
+  `src/UserInterface/Cli/VerifyJwtConsoleCommand.php`
+- Read first:
+  - `doc/specs/keys/spec.md`, INV-53, INV-54, CON-01 à CON-03.
+  - Les sept commandes, en entier.
+  - `src/Core/Domain/Jwt/Base64Url.php` — la forme d'une classe `final` à méthodes statiques dans ce dépôt.
+- Test first: le comportement observable ne change pas, donc aucun fichier de `tests/` n'est touché. Le filet est
+  `tests/UserInterface/Cli/KeyConsoleCommandsTest.php`, `SignJwtConsoleCommandTest.php` et
+  `VerifyJwtConsoleCommandTest.php`. Ils doivent être verts avant la première modification et après chaque étape.
+- Steps:
+  1. Run `make test`. Expected: pass.
+  2. Créer `final class ConsoleProtocol`, à méthodes statiques, sans état :
+     - `refuse(OutputInterface $output, string $reason, string $message): int` : le corps actuel de `refuse` ;
+     - `refuseUsage(OutputInterface $output, string $message): int` : un refus de motif `invalid_usage`. La
+       constante `INVALID_USAGE` et son commentaire vivent ici, en privé ;
+     - `option(InputInterface $input, string $name): ?string` : la méthode actuelle de `VerifyJwtConsoleCommand` ;
+     - `filledArgument(InputInterface $input, string $name): ?string` : l'argument, ou `null` s'il est absent ou vide ;
+     - `fileContent(?string $path): ?string` : la méthode actuelle `readFile` de `VerifyJwtConsoleCommand`, avec son
+       commentaire sur `is_file`.
+  3. Les sept commandes passent par elle ; leurs copies privées disparaissent. `filledArgument` sert aux trois
+     commandes des clés qui ont un argument. `claims` de `app:jwt:sign` et `token` de `app:jwt:verify` gardent leur
+     contrôle actuel, où un texte vide n'est pas un argument manquant. De même, `--server-key --alg=` (valeur vide)
+     garde son résultat actuel : ce cas se décide à la dérive, pas ici. Aucun message ne change.
+  4. Run `make test`. Expected: pass, with the same number of tests as in step 1. Run `make ci MUTATION_THREADS=1`.
+     Expected: pass.
+- Done when: `grep -rnE 'getErrorOutput|file_get_contents\(|invalid_usage.;' src/UserInterface/Cli` ne rend que des
+  lignes de `ConsoleProtocol.php`, `git status --short tests` ne rend rien, et `make ci MUTATION_THREADS=1` est vert.
