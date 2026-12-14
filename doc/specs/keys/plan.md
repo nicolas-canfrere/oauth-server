@@ -125,13 +125,16 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 | modify | `src/Core/Application/Keys/GenerateKeyHandler.php`, `ActivateKeyHandler.php`, `ListKeysHandler.php`, `PruneKeysHandler.php` | Les règles du cycle de vie se demandent à la clé | section 6 de la spec | T18 |
 | create | `src/UserInterface/Cli/ConsoleProtocol.php` | Refus et lecture des entrées, communs aux sept commandes | INV-53, INV-54 | T19 |
 | modify | les sept commandes de `src/UserInterface/Cli/` | Elles passent par `ConsoleProtocol` | INV-53, INV-54 | T19 |
+| modify | `src/Core/Domain/Jwt/KeyGenerator.php`, `infection.json5` | Échec d'`openssl_pkey_new` contrôlé ; mutateur `Throw_` ignoré sur cette seule ligne | décidé par Nicolas après le build | hors tâche |
+| modify | `.redocly.lint-ignore.yaml` | Exclusion `operation-4xx-response` de la route du JWK Set | décidé par Nicolas après le build | hors tâche |
 | modify | `doc/specs/jwt/spec.md` | Mentions « Remplacé par… » | DEC-17 | T17 |
 
 ### Files not to touch
 
 - `doc/specs/keys/spec.md`, `doc/specs/keys/brief.md` — la spec fait foi. Un désaccord arrête la tâche et se signale.
 - `infection.json5`, `.redocly.lint-ignore.yaml`, `phpstan.dist.neon`, `deptrac.yaml` — les gates ne se baissent pas, et
-  un agent n'y ajoute aucune exclusion (`AGENTS.md:32-36`).
+  un agent n'y ajoute aucune exclusion (`AGENTS.md:32-36`). Deux exclusions, une dans `infection.json5` et une dans
+  `.redocly.lint-ignore.yaml`, ont été décidées par Nicolas après le build.
 - `openapi.yaml` et `config/reference.php` à la main — ils se régénèrent (`AGENTS.md:39-44`).
 - `src/Shared/` — le noyau technique n'est pas concerné.
 - `src/Core/Domain/Jwt/Der.php`, `OpenSslPrivateKey.php`, `OpenSslPublicKey.php`, `EcdsaPrivateKey.php`,
