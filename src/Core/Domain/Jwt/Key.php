@@ -59,6 +59,11 @@ final class Key
         return $this->algorithm;
     }
 
+    public function kid(): ?string
+    {
+        return $this->kid;
+    }
+
     /**
      * The public form of an asymmetric key: JSON text without white space, members in this order.
      */

@@ -297,7 +297,7 @@ règle « la clé active seulement ».
 
 ### T04 — L'en-tête d'un JWT porte le `kid` de la clé
 
-- Status: todo
+- Status: done
 - Implements: INV-10, SC-08, DEC-10
 - Files: modify `src/Core/Domain/Jwt/Key.php`, `src/Core/Domain/Jwt/Jwt.php`,
   `tests/Core/Application/Jwt/SignJwtHandlerTest.php`, `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`,

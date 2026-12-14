@@ -29,9 +29,7 @@ final class Jwt
             throw new RefusalException(RefusalReason::InvalidClaims, 'The claims are not a JSON object of well-typed registered claims.');
         }
 
-        $headerJson = \sprintf('{"alg":"%s","typ":"%s"}', $key->algorithm()->value, $type);
-
-        return Jws::sign($headerJson, $claimsJson, $key);
+        return Jws::sign(self::header($type, $key), $claimsJson, $key);
     }
 
     /**
@@ -61,6 +59,17 @@ final class Jwt
         self::checkTheValidityPeriod($claims, $expectations, $now);
 
         return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims->toArray());
+    }
+
+    /**
+     * `alg`, `typ`, then the `kid` of the key when it has one, written as `json_encode` writes it without option.
+     */
+    private static function header(string $type, Key $key): string
+    {
+        $kid = $key->kid();
+        $kidMember = $kid === null ? '' : ',"kid":' . json_encode($kid, \JSON_THROW_ON_ERROR);
+
+        return \sprintf('{"alg":"%s","typ":"%s"%s}', $key->algorithm()->value, $type, $kidMember);
     }
 
     /**

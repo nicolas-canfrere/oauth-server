@@ -94,6 +94,34 @@ final class SignJwtHandlerTest extends TestCase
     }
 
     /**
+     * @return iterable<string, array{array<string, string>, string}>
+     */
+    public static function headersByKid(): iterable
+    {
+        yield 'without kid' => [[], '{"alg":"RS256","typ":"JWT"}'];
+        yield 'with a plain kid' => [['kid' => 'k1'], '{"alg":"RS256","typ":"JWT","kid":"k1"}'];
+        yield 'with a kid to escape' => [['kid' => 'a/b"é'], '{"alg":"RS256","typ":"JWT","kid":"a\/b\"\u00e9"}'];
+    }
+
+    /**
+     * @param array<string, string> $kid
+     */
+    #[Test]
+    #[DataProvider('headersByKid')]
+    public function it_should_write_the_kid_of_the_key_in_the_header(array $kid, string $expectedHeader): void
+    {
+        // GIVEN
+        $handler = new SignJwtHandler();
+        $jwk = RfcVectors::jwkJson('rfc7515-a2', $kid);
+
+        // WHEN
+        $jwt = $handler(new SignJwtCommand($jwk, 'RS256', 'JWT', '{}'));
+
+        // THEN
+        self::assertSame($expectedHeader, base64_decode(strtr(explode('.', $jwt)[0], '-_', '+/'), true));
+    }
+
+    /**
      * @return iterable<string, array{string}>
      */
     public static function refusedClaims(): iterable
