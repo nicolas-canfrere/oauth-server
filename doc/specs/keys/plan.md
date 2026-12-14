@@ -839,7 +839,7 @@ règle « la clé active seulement ».
 
 ### T15 — `app:jwt:sign --server-key`
 
-- Status: todo
+- Status: done
 - Implements: INV-54 (partie `sign`), SC-33 (lignes `app:jwt:sign` de « un usage incorrect », et « sans clé active »), CON-02
 - Files: modify `src/UserInterface/Cli/SignJwtConsoleCommand.php`,
   `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
