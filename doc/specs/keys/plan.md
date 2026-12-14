@@ -801,7 +801,7 @@ règle « la clé active seulement ».
 
 ### T14 — Les cinq commandes des clés
 
-- Status: todo
+- Status: done
 - Implements: INV-52, INV-53, INV-55 (liste), SC-27 (aucun log, liste), SC-29, SC-30, SC-31, CON-01, DEC-07, DEC-21, DEC-25
 - Files: create `src/UserInterface/Cli/GenerateKeyConsoleCommand.php`,
   `src/UserInterface/Cli/ActivateKeyConsoleCommand.php`, `src/UserInterface/Cli/PruneKeysConsoleCommand.php`,
