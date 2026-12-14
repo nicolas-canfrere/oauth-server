@@ -31,7 +31,8 @@ Vérifiées dans le `Makefile` le 14 décembre 2026. PHP et Composer ne tournent
   --no-scripts <paquets>`.
 
 **Règle commune à toutes les tâches.** Une tâche est finie quand `make ci` est vert avec le seul code de cette tâche
-et des précédentes. Un mutant qui survit se traite dans l'ordre de `CONTRIBUTING.md:98-106` : retirer le code que
+et des précédentes. `make ci` se lance sans `MUTATION_DIFF_BASE` : avec une base de diff, Infection ne mute pas un fichier
+que git ne suit pas encore, et un fichier créé par la tâche ne l'est qu'une fois la tâche commitée. Un mutant qui survit se traite dans l'ordre de `CONTRIBUTING.md:98-106` : retirer le code que
 rien ne demande, sinon écrire le test qui manquait ; ne jamais ajouter soi-même une entrée d'exclusion. Si Infection
 saute des mutants ou dépasse son délai sur des tests qui touchent la base, appliquer le repli de
 `doc/modules/postgresql.md:90-94` : `MUTATION_THREADS=1` dans l'étape de mutation du workflow, et le dire dans le
@@ -50,7 +51,7 @@ rapport.
 The code carries no spec id and no task id: not in a test name, an annotation or a comment. Each task names the test of each scenario that it implements.
 
 Conventions des tests du dépôt, à suivre dans chaque tâche (`CONTRIBUTING.md:23-27`) : attribut `#[Test]`, nom
-`it_should_…`, blocs `// GIVEN`, `// WHEN`, `// THEN`. Modèles : `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
+`it_should_…`, blocs `// GIVEN`, `// WHEN`, `// THEN` (sans mise en place, pas de `// GIVEN`). Modèles : `tests/Core/Application/Jwt/VerifyJwtHandlerTest.php`
 (handler, `MockClock`, `TestHandler` de Monolog, `RefusalCaptureTrait`), `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
 (commande, `CommandTester`, `capture_stderr_separately`), `tests/Shared/UserInterface/Http/ReadinessControllerTest.php`
 (route). Chaque test crée ses propres données : pas d'état partagé entre deux tests.
@@ -456,7 +457,7 @@ règle « la clé active seulement ».
 
 ### T08 — Créer une clé du serveur et la garder scellée
 
-- Status: todo
+- Status: done
 - Implements: INV-22, INV-30, INV-31, INV-32 (création), INV-55 (ligne « une clé est créée »), INV-56, SC-06 (scénario « un algorithme qui n'a pas de clé du serveur »), SC-24 (« ce que le stockage contient », « deux clés n'ont pas le même nonce »), SC-25 (secret invalide, création), SC-27 (création), SC-28 (ajouter, relire, octets), CON-04, CON-05, CON-11, CON-12, CON-13, DEC-04, DEC-19, DEC-24
 - Files: create `src/Core/Domain/Keys/ServerKey.php`, `src/Core/Domain/Keys/KeySeal.php`,
   `src/Core/Domain/Keys/KeyStoreInterface.php`, `src/Infrastructure/Persistence/DbalKeyStore.php`,

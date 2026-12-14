@@ -9,6 +9,9 @@ return App::config([
         '_defaults' => [
             'autowire' => true,
             'autoconfigure' => true,
+            'bind' => [
+                '$encryptionSecret' => '%env(KEY_ENCRYPTION_SECRET)%',
+            ],
         ],
         'App\\' => [
             'resource' => '../src/',
