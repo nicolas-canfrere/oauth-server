@@ -56,6 +56,18 @@ final readonly class DbalKeyStore implements KeyStoreInterface
         return $row === false ? null : self::serverKey($row);
     }
 
+    #[\Override]
+    public function active(string $algorithm): ?ServerKey
+    {
+        /** @var Row|false $row */
+        $row = $this->connection->fetchAssociative(
+            self::SELECT . ' WHERE algorithm = ? AND activated_at IS NOT NULL AND retired_at IS NULL',
+            [$algorithm],
+        );
+
+        return $row === false ? null : self::serverKey($row);
+    }
+
     /**
      * Locks first every row of the algorithm of the key, so that two activations for the same algorithm run one after
      * the other: the second one sees the key that the first one activated.

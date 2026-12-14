@@ -14,6 +14,11 @@ interface KeyStoreInterface
     public function find(string $kid): ?ServerKey;
 
     /**
+     * The active key of the algorithm, compared character for character, or null when the algorithm has none.
+     */
+    public function active(string $algorithm): ?ServerKey;
+
+    /**
      * Activates the key of the kid at the instant, if it exists and is announced, and retires at the same instant the
      * active key of its algorithm, if there is one. Changes nothing otherwise.
      */

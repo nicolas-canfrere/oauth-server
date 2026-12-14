@@ -31,6 +31,15 @@ final class InMemoryKeyStore implements KeyStoreInterface, \Countable
     }
 
     #[\Override]
+    public function active(string $algorithm): ?ServerKey
+    {
+        return array_find(
+            $this->keys,
+            static fn(ServerKey $key): bool => $key->algorithm === $algorithm && $key->state() === KeyState::Active,
+        );
+    }
+
+    #[\Override]
     public function activate(string $kid, int $now): ActivationResult
     {
         $key = $this->find($kid);

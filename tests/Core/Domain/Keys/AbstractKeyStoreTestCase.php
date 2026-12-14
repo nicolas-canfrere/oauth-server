@@ -154,6 +154,30 @@ abstract class AbstractKeyStoreTestCase extends KernelTestCase
         }
     }
 
+    #[Test]
+    public function it_should_return_the_active_key_of_an_algorithm_or_nothing(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $activeEs = self::serverKey('ES256', random_bytes(64), self::CREATED_AT + 60, null);
+        foreach ([
+            self::serverKey('RS256', random_bytes(64), null, null),
+            self::serverKey('RS256', random_bytes(64), self::CREATED_AT + 60, self::CREATED_AT + 3600),
+            $activeEs,
+        ] as $key) {
+            $store->add($key);
+        }
+
+        // WHEN
+        $activeRs = $store->active('RS256');
+
+        // THEN
+        self::assertNull($activeRs);
+        self::assertNull($store->active('rs256'));
+        self::assertNull($store->active('HS256'));
+        self::assertSame((array) $activeEs, (array) $store->active('ES256'));
+    }
+
     abstract protected function createStore(): KeyStoreInterface;
 
     protected static function serverKey(string $algorithm, string $sealedPrivateJwk, ?int $activatedAt, ?int $retiredAt): ServerKey

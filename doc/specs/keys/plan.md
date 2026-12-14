@@ -38,6 +38,12 @@ saute des mutants ou dépasse son délai sur des tests qui touchent la base, app
 `doc/modules/postgresql.md:90-94` : `MUTATION_THREADS=1` dans l'étape de mutation du workflow, et le dire dans le
 rapport.
 
+**Repli appliqué à partir de T10.** Constaté le 14 décembre 2026 pendant T10 : sur 19 threads, Infection dépasse son
+délai sur 3 à 13 mutants de `DbalKeyStore` dans 4 lancements sur 5, parce que deux processus PHPUnit qui insèrent
+chacun une clé active du même algorithme s'attendent sur l'index unique partiel de `signing_key`. T10 ajoute
+`MUTATION_THREADS=1` à l'étape de mutation du workflow. À partir de T10, le gate d'une tâche se lance par
+`make ci MUTATION_THREADS=1`.
+
 ## Test strategy
 
 | Level | Location | Covers |
@@ -76,7 +82,7 @@ Dans les tests fonctionnels, un réglage se change avant le démarrage du noyau 
 | modify | `Makefile` | Cibles `migrate`, `generate-migration` ; migrations avant les tests | DEC-03 | T01 |
 | modify | `Dockerfile` | `COPY migrations` dans les stages `test` et `prod` | DEC-03 | T01 |
 | modify | `phpunit.dist.xml` | Extension PHPUnit de DAMA | DEC-03 | T01 |
-| modify | `.github/workflows/run-code-compliance-checks.yaml` | Seulement si le repli `MUTATION_THREADS=1` est nécessaire | règle commune | T01, T08 |
+| modify | `.github/workflows/run-code-compliance-checks.yaml` | Seulement si le repli `MUTATION_THREADS=1` est nécessaire | règle commune | T01, T08, T10 |
 | create | `migrations/Version20261214000000.php` | Table `signing_key` | CON-10, INV-25, INV-57 | T01 |
 | create | `tests/Infrastructure/Persistence/SigningKeyTableTest.php` | Commentaires, index, contraintes | SC-34, SC-28 | T01 |
 | modify | `src/Core/Domain/Jwt/Key.php` | Empreinte, forme publique, `kid` | INV-01 à INV-05, INV-10 | T02, T03, T04 |
@@ -618,14 +624,15 @@ règle « la clé active seulement ».
 
 ### T10 — Signer avec la clé active du serveur
 
-- Status: todo
+- Status: done
 - Implements: INV-11, INV-31 (à la signature), INV-32 (signature), INV-55 (ligne `unreadable_key`), SC-23, SC-24 (« une clé scellée qui ne s'ouvre pas »), SC-25 (secret invalide, signature), SC-27 (signature), SC-28 (clé active), CON-04, CON-05, CON-13
 - Files: create `src/Core/Application/Jwt/SignJwtWithServerKeyCommand.php`,
   `src/Core/Application/Jwt/SignJwtWithServerKeyHandler.php`,
   `tests/Core/Application/Jwt/SignJwtWithServerKeyHandlerTest.php` ; modify
   `src/Core/Domain/Keys/KeyStoreInterface.php`, `src/Infrastructure/Persistence/DbalKeyStore.php`,
   `tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStore.php`, `tests/Core/Domain/Keys/AbstractKeyStoreTestCase.php`,
-  `src/Core/Domain/Jwt/RefusalReason.php`
+  `src/Core/Domain/Jwt/RefusalReason.php`, `.github/workflows/run-code-compliance-checks.yaml` (le repli
+  `MUTATION_THREADS=1` de la règle commune, à appliquer dans cette tâche)
 - Read first:
   - `doc/specs/keys/spec.md`, INV-11, INV-31, INV-32, CON-04, CON-05 (« Signer avec une clé du serveur »), CON-13,
     SC-23, SC-24, SC-25.
