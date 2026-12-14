@@ -33,4 +33,8 @@ enum RefusalReason: string
     case MissingExpiration = 'missing_expiration';
     case Expired = 'expired';
     case NotYetValid = 'not_yet_valid';
+    case MalformedKeySet = 'malformed_key_set';
+    case MissingKeyId = 'missing_key_id';
+    case UnknownKeyId = 'unknown_key_id';
+    case AmbiguousKeyId = 'ambiguous_key_id';
 }

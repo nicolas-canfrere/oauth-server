@@ -369,7 +369,7 @@ règle « la clé active seulement ».
 
 ### T06 — Lire un JWK Set et vérifier un JWT avec lui
 
-- Status: todo
+- Status: done
 - Implements: INV-14, INV-15, INV-16, INV-17, INV-18, INV-19, INV-20, INV-21, INV-55 (ligne de `VerifyJwtWithKeySetHandler`), SC-10, SC-11, SC-12, SC-13, SC-14, SC-15, SC-27 (lignes de la vérification), CON-04, CON-05, CON-09, CON-13, DEC-09, DEC-16
 - Files: create `src/Core/Domain/Jwt/JwkSet.php`, `src/Core/Application/Jwt/VerifyJwtWithKeySetQuery.php`,
   `src/Core/Application/Jwt/VerifyJwtWithKeySetHandler.php`,
