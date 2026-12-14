@@ -871,7 +871,7 @@ règle « la clé active seulement ».
 
 ### T16 — La route du JWK Set, et les contrôles de bout en bout
 
-- Status: todo
+- Status: done
 - Implements: INV-32 (les opérations qui ne dépendent pas du secret), INV-33 (route), INV-34, INV-50, INV-51, INV-55 (JWK Set publié), SC-27 (aucun log, JWK Set publié), SC-25 (les opérations qui réussissent avec un secret invalide), SC-26 (« la réponse », « aucune clé », « un délai d'annonce négatif », « l'en-tête de cache »), SC-32, SC-33 (« signer avec la clé du serveur et vérifier avec le JWK Set publié »), CON-06, DEC-11, DEC-23
 - Files: create `src/UserInterface/Http/GetJwkSetController.php`,
   `tests/UserInterface/Http/GetJwkSetControllerTest.php`, `tests/UserInterface/KeySecretsTest.php` ; modify
@@ -896,8 +896,10 @@ règle « la clé active seulement ».
       un fichier, passe à `app:jwt:verify --jwks`.
       `it_should_verify_with_the_served_jwk_set_a_jwt_signed_with_the_server_key`.
   - `tests/UserInterface/KeySecretsTest.php`, un `WebTestCase` :
-    - SC-32, « tout ce que le serveur écrit pendant une rotation » ; les valeurs secrètes se lisent en ouvrant chaque
-      clé scellée avec `KeySeal`, et les logs se capturent avec un `TestHandler` posé sur le logger `app` :
+    - SC-32, « tout ce que le serveur écrit pendant une rotation » ; les valeurs secrètes se lisent en déchiffrant chaque
+      clé scellée dans le test (`sodium_crypto_secretbox_open`, comme
+      `tests/Core/Application/Keys/GenerateKeyHandlerTest.php` : `KeySeal::open` rend une `Key`, qui ne montre aucun
+      membre privé), et les logs se capturent avec un `TestHandler` posé sur le logger `app` :
       `it_should_write_no_private_member_and_no_secret_during_a_rotation`.
     - SC-32, « le refus d'une clé illisible » : `it_should_show_nothing_of_a_sealed_key_that_does_not_open`.
     - SC-25, « un secret de chiffrement invalide », la dernière ligne : avec `KEY_ENCRYPTION_SECRET` valant `!`,
