@@ -460,11 +460,12 @@ Les décisions suivantes ont été prises pendant la rédaction.
   deux connexions dans un groupe `database-commit`, lancé par une configuration PHPUnit sans annulation de
   transaction, comme `doc/modules/postgresql.md:82-88` le décrit.
 - Reason: ni la concurrence réelle ni l'atomicité sous panne ne sont testées dans cette feature, et la spec le dit.
-  La voie du dépôt pour les tester existe, mais elle coûte une seconde configuration PHPUnit, son lancement dans
-  les cibles de test et la CI, et la fusion de sa couverture, pour un seul scénario : elle est reportée à l'étape
-  des refresh tokens, où la détection d'un rejeu concurrent la rend nécessaire. D'ici là, deux opérateurs sur une
+  Les tester ne demande pas forcément la seconde configuration PHPUnit que le dépôt décrit :
+  `dama/doctrine-test-bundle` 8.8 a un attribut `#[SkipDatabaseRollback]`, qui retire l'annulation d'un seul test. Il
+  reste à écrire un test à deux connexions, qui nettoie lui-même ses données : il est reporté à l'étape des refresh
+  tokens, où la détection d'un rejeu concurrent le rend nécessaire. D'ici là, deux opérateurs sur une
   commande rare sont le seul cas, et l'index unique du CON-10, testé (SC-28), empêche tout état à deux clés actives.
-  Sans ce groupe, la branche d'un motif `activation_conflict` resterait sans test, ce que le gate de couverture
+  Sans ce test, la branche d'un motif `activation_conflict` resterait sans test, ce que le gate de couverture
   refuse. Les trois résultats de l'opération se testent en séquence (SC-28).
 - ADR: none
 - Supersedes: none

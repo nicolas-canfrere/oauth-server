@@ -51,3 +51,9 @@ le reste est son texte.
     création échoue quand même, sur le type de l'argument suivant.
   - X10 : entrée demandée par Nicolas ; la route n'a aucune erreur client.
   - X11 : la copie est identique, et un test qui lirait la documentation serait fragile.
+
+## After the gate
+
+- DEC-22 : sa raison surévaluait le coût d'un test à deux connexions. Corrigée avec l'accord de Nicolas le 14 décembre
+  2026 : `#[SkipDatabaseRollback]` évite la seconde configuration PHPUnit. Le report à l'étape des refresh tokens tient,
+  et aucun invariant, scénario ou contrat ne change.
