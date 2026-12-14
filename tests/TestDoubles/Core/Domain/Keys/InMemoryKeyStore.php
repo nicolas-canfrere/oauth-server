@@ -31,6 +31,15 @@ final class InMemoryKeyStore implements KeyStoreInterface, \Countable
     }
 
     #[\Override]
+    public function all(): array
+    {
+        $keys = array_values($this->keys);
+        usort($keys, static fn(ServerKey $a, ServerKey $b): int => ($a->createdAt <=> $b->createdAt) ?: strcmp($a->kid, $b->kid));
+
+        return $keys;
+    }
+
+    #[\Override]
     public function active(string $algorithm): ?ServerKey
     {
         return array_find(

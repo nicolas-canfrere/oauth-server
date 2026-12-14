@@ -178,6 +178,33 @@ abstract class AbstractKeyStoreTestCase extends KernelTestCase
         self::assertSame((array) $activeEs, (array) $store->active('ES256'));
     }
 
+    #[Test]
+    public function it_should_return_all_keys_by_creation_instant_then_kid(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $empty = $store->all();
+        // A lower case letter comes after an upper case one byte by byte, but before it in a linguistic order.
+        $prefix = self::freshKid();
+        $later = self::keyCreatedAt($prefix . '-', self::CREATED_AT + 1, self::CREATED_AT + 60, null);
+        $lowerCase = self::keyCreatedAt($prefix . 'a', self::CREATED_AT, null, null);
+        $upperCase = self::keyCreatedAt($prefix . 'B', self::CREATED_AT, self::CREATED_AT + 60, self::CREATED_AT + 3600);
+        $earlier = self::keyCreatedAt($prefix . 'z', self::CREATED_AT - 1, null, null);
+        foreach ([$later, $lowerCase, $upperCase, $earlier] as $key) {
+            $store->add($key);
+        }
+
+        // WHEN
+        $all = $store->all();
+
+        // THEN
+        self::assertSame([], $empty);
+        self::assertSame(
+            array_map(static fn(ServerKey $key): array => (array) $key, [$earlier, $upperCase, $lowerCase, $later]),
+            array_map(static fn(ServerKey $key): array => (array) $key, $all),
+        );
+    }
+
     abstract protected function createStore(): KeyStoreInterface;
 
     protected static function serverKey(string $algorithm, string $sealedPrivateJwk, ?int $activatedAt, ?int $retiredAt): ServerKey
@@ -190,6 +217,19 @@ abstract class AbstractKeyStoreTestCase extends KernelTestCase
             \sprintf('{"kty":"EC","use":"sig","alg":"%s","kid":"%s"}', $algorithm, $kid),
             $sealedPrivateJwk,
             self::CREATED_AT,
+            $activatedAt,
+            $retiredAt,
+        );
+    }
+
+    private static function keyCreatedAt(string $kid, int $createdAt, ?int $activatedAt, ?int $retiredAt): ServerKey
+    {
+        return new ServerKey(
+            $kid,
+            'ES256',
+            \sprintf('{"kty":"EC","use":"sig","alg":"ES256","kid":"%s"}', $kid),
+            random_bytes(64),
+            $createdAt,
             $activatedAt,
             $retiredAt,
         );

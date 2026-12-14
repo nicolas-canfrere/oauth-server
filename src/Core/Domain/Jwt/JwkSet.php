@@ -7,6 +7,7 @@ namespace App\Core\Domain\Jwt;
 /**
  * A JWK Set read from a text (RFC 7517, section 5): only its `keys` member is read, and of its elements only the
  * asymmetric keys that load without an algorithm of the caller are kept. The `kid` of a token designates one of them.
+ * A JWK Set is also written from public forms.
  */
 final readonly class JwkSet
 {
@@ -23,6 +24,17 @@ final readonly class JwkSet
         }
 
         return new self(array_filter(array_map(self::keptKey(...), $elements)));
+    }
+
+    /**
+     * Writes the JWK Set of the public forms, in their order and without a space. The public forms are joined as they
+     * are, never decoded again, so that each element is the text that was given.
+     *
+     * @param list<string> $publicJwks
+     */
+    public static function write(array $publicJwks): string
+    {
+        return '{"keys":[' . implode(',', $publicJwks) . ']}';
     }
 
     /**

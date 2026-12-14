@@ -674,7 +674,7 @@ règle « la clé active seulement ».
 
 ### T11 — Le JWK Set publié
 
-- Status: todo
+- Status: done
 - Implements: INV-12, INV-13, INV-33 (JWK Set publié), INV-51 (valeur de `max-age`), SC-09, SC-25 (délai d'annonce négatif, JWK Set publié), SC-26 (« la durée de cache »), SC-28 (toutes les clés), CON-04, CON-09, DEC-11, DEC-19, DEC-23
 - Files: create `src/Core/Application/Keys/GetJwkSetQuery.php`, `src/Core/Application/Keys/GetJwkSetHandler.php`,
   `src/Core/Application/Keys/PublishedJwkSet.php`, `tests/Core/Application/Keys/GetJwkSetHandlerTest.php` ; modify

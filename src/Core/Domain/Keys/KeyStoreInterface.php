@@ -14,6 +14,13 @@ interface KeyStoreInterface
     public function find(string $kid): ?ServerKey;
 
     /**
+     * Every key, whatever its state, by creation instant, then by kid compared byte for byte.
+     *
+     * @return list<ServerKey>
+     */
+    public function all(): array;
+
+    /**
      * The active key of the algorithm, compared character for character, or null when the algorithm has none.
      */
     public function active(string $algorithm): ?ServerKey;

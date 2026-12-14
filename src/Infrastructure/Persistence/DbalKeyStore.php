@@ -56,6 +56,18 @@ final readonly class DbalKeyStore implements KeyStoreInterface
         return $row === false ? null : self::serverKey($row);
     }
 
+    /**
+     * The `C` collation compares the kids byte for byte, whatever the collation of the database.
+     */
+    #[\Override]
+    public function all(): array
+    {
+        /** @var list<Row> $rows */
+        $rows = $this->connection->fetchAllAssociative(self::SELECT . ' ORDER BY created_at, kid COLLATE "C"');
+
+        return array_map(self::serverKey(...), $rows);
+    }
+
     #[\Override]
     public function active(string $algorithm): ?ServerKey
     {
