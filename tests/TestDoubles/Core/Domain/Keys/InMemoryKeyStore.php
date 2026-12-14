@@ -72,6 +72,18 @@ final class InMemoryKeyStore implements KeyStoreInterface, \Countable
     }
 
     #[\Override]
+    public function remove(string $kid): bool
+    {
+        if (!isset($this->keys[$kid])) {
+            return false;
+        }
+
+        unset($this->keys[$kid]);
+
+        return true;
+    }
+
+    #[\Override]
     public function count(): int
     {
         return \count($this->keys);

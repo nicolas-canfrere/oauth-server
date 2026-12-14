@@ -114,6 +114,12 @@ final readonly class DbalKeyStore implements KeyStoreInterface
         });
     }
 
+    #[\Override]
+    public function remove(string $kid): bool
+    {
+        return $this->connection->executeStatement('DELETE FROM signing_key WHERE kid = ?', [$kid]) > 0;
+    }
+
     /**
      * @param Row $row
      */

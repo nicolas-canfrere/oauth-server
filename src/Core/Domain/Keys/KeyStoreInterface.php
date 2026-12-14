@@ -30,4 +30,9 @@ interface KeyStoreInterface
      * active key of its algorithm, if there is one. Changes nothing otherwise.
      */
     public function activate(string $kid, int $now): ActivationResult;
+
+    /**
+     * Removes the key of the kid, whatever its state. Returns whether it existed.
+     */
+    public function remove(string $kid): bool;
 }

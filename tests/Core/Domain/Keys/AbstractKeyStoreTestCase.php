@@ -205,6 +205,34 @@ abstract class AbstractKeyStoreTestCase extends KernelTestCase
         );
     }
 
+    #[Test]
+    public function it_should_remove_a_key_and_tell_whether_it_existed(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $removed = self::serverKey('RS256', random_bytes(64), self::CREATED_AT + 60, null);
+        $kept = [
+            self::serverKey('RS256', random_bytes(64), null, null),
+            self::serverKey('ES256', random_bytes(64), self::CREATED_AT + 60, self::CREATED_AT + 3600),
+        ];
+        foreach ([$removed, ...$kept] as $key) {
+            $store->add($key);
+        }
+
+        // WHEN
+        $removedAKnownKid = $store->remove($removed->kid);
+        $removedAnUnknownKid = $store->remove(self::freshKid());
+
+        // THEN
+        self::assertTrue($removedAKnownKid);
+        self::assertFalse($removedAnUnknownKid);
+        self::assertNull($store->find($removed->kid));
+        foreach ($kept as $key) {
+            self::assertSame((array) $key, (array) $store->find($key->kid));
+        }
+        self::assertCount(\count($kept), $store->all());
+    }
+
     abstract protected function createStore(): KeyStoreInterface;
 
     protected static function serverKey(string $algorithm, string $sealedPrivateJwk, ?int $activatedAt, ?int $retiredAt): ServerKey

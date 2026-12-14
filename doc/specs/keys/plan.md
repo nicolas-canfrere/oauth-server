@@ -750,7 +750,7 @@ règle « la clé active seulement ».
 
 ### T13 — Purger et supprimer, et la rotation complète
 
-- Status: todo
+- Status: done
 - Implements: INV-27, INV-28, INV-29, INV-33 (purge), INV-55 (purge, suppression), SC-16, SC-21, SC-22, SC-25 (délai de rétention négatif, purge), SC-27 (purge, suppression), SC-28 (supprimer), CON-04, CON-13, DEC-07, DEC-12
 - Files: create `src/Core/Application/Keys/PruneKeysCommand.php`, `src/Core/Application/Keys/PruneKeysHandler.php`,
   `src/Core/Application/Keys/RemoveKeyCommand.php`, `src/Core/Application/Keys/RemoveKeyHandler.php`,
