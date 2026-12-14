@@ -422,7 +422,7 @@ règle « la clé active seulement ».
 
 ### T07 — `app:jwt:verify --jwks`
 
-- Status: todo
+- Status: done
 - Implements: INV-54 (partie `verify`), SC-33 (lignes `app:jwt:verify` de « un usage incorrect », et « un refus du domaine passe par la commande »), CON-03, DEC-14
 - Files: modify `src/UserInterface/Cli/VerifyJwtConsoleCommand.php`,
   `tests/UserInterface/Cli/VerifyJwtConsoleCommandTest.php`
