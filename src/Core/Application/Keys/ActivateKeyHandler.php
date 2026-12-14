@@ -8,9 +8,7 @@ use App\Core\Domain\Jwt\RefusalException;
 use App\Core\Domain\Jwt\RefusalReason;
 use App\Core\Domain\Keys\ActivationOutcome;
 use App\Core\Domain\Keys\Delay;
-use App\Core\Domain\Keys\KeyState;
 use App\Core\Domain\Keys\KeyStoreInterface;
-use App\Core\Domain\Keys\ServerKey;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
@@ -37,7 +35,7 @@ final readonly class ActivateKeyHandler
         $announcement = $this->announcement();
         $now = $this->clock->now()->getTimestamp();
         $key = $this->keys->find($command->kid);
-        if ($key !== null && self::isTooEarly($key, $command->force, $now, $announcement)) {
+        if ($key !== null && !$command->force && $key->isTooEarlyToActivate($now, $announcement)) {
             throw new KeyRefusedException(
                 RefusalReason::AnnouncementDelayNotElapsed->value,
                 \sprintf('The key cannot be activated without forcing before %s.', gmdate('Y-m-d\TH:i:s\Z', $key->activableAt($announcement))),
@@ -50,7 +48,7 @@ final readonly class ActivateKeyHandler
         }
 
         // Only a forced activation can come before the end of the announcement delay.
-        $level = $now < $key->activableAt($announcement) ? LogLevel::WARNING : LogLevel::INFO;
+        $level = $key->isTooEarlyToActivate($now, $announcement) ? LogLevel::WARNING : LogLevel::INFO;
         $this->logger->log($level, 'Signing key activated', ['kid' => $key->kid, 'algorithm' => $key->algorithm]);
         if ($result->retired === null) {
             return null;
@@ -68,14 +66,6 @@ final readonly class ActivateKeyHandler
         } catch (RefusalException $refusal) {
             throw new KeyRefusedException($refusal->reason->value, $refusal->getMessage());
         }
-    }
-
-    /**
-     * Only an announced key waits for the end of the announcement delay, and only when the command does not force.
-     */
-    private static function isTooEarly(ServerKey $key, bool $force, int $now, Delay $announcement): bool
-    {
-        return $key->state() === KeyState::Announced && !$force && $now < $key->activableAt($announcement);
     }
 
     private static function refusal(ActivationOutcome $outcome): KeyRefusedException

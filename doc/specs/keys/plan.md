@@ -948,7 +948,7 @@ règle « la clé active seulement ».
 
 ### T18 — La clé du serveur porte les règles de son cycle de vie
 
-- Status: todo
+- Status: done
 - Implements: section 6 de la spec (« *Clé du serveur* : […] Elle dit son état, si elle peut être activée à un instant donné […], et si elle peut être purgée à un instant donné »), INV-22, INV-23, INV-24, INV-27. Tâche ajoutée le 14 décembre 2026 après une revue d'architecture, avec l'accord de Nicolas : T09 et T12 avaient demandé des instants (`activableAt`, `removableAt`) là où la spec demande des réponses, et `removableAt` rend un instant faux pour une clé qui n'est pas retirée.
 - Files: modify `src/Core/Domain/Keys/ServerKey.php`, `src/Core/Application/Keys/GenerateKeyHandler.php`,
   `src/Core/Application/Keys/ActivateKeyHandler.php`, `src/Core/Application/Keys/ListKeysHandler.php`,

@@ -6,9 +6,7 @@ namespace App\Core\Application\Keys;
 
 use App\Core\Domain\Jwt\RefusalException;
 use App\Core\Domain\Keys\Delay;
-use App\Core\Domain\Keys\KeyState;
 use App\Core\Domain\Keys\KeyStoreInterface;
-use App\Core\Domain\Keys\ServerKey;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
@@ -39,7 +37,7 @@ final readonly class PruneKeysHandler
         $now = $this->clock->now()->getTimestamp();
         $pruned = [];
         foreach ($this->keys->all() as $key) {
-            if (self::isDue($key, $now, $retention)) {
+            if ($key->isPrunable($now, $retention)) {
                 $this->keys->remove($key->kid);
                 $this->logger->info('Signing key pruned', ['kid' => $key->kid]);
                 $pruned[] = $key->kid;
@@ -47,10 +45,5 @@ final readonly class PruneKeysHandler
         }
 
         return $pruned;
-    }
-
-    private static function isDue(ServerKey $key, int $now, Delay $retention): bool
-    {
-        return $key->state() === KeyState::Retired && $key->removableAt($retention) <= $now;
     }
 }

@@ -6,7 +6,6 @@ namespace App\Core\Application\Keys;
 
 use App\Core\Domain\Jwt\RefusalException;
 use App\Core\Domain\Keys\Delay;
-use App\Core\Domain\Keys\KeyState;
 use App\Core\Domain\Keys\KeyStoreInterface;
 use App\Core\Domain\Keys\ServerKey;
 
@@ -39,11 +38,7 @@ final readonly class ListKeysHandler
                 $key->kid,
                 $key->algorithm,
                 $key->state()->value,
-                match ($key->state()) {
-                    KeyState::Announced => $key->activableAt($announcement),
-                    KeyState::Active => null,
-                    KeyState::Retired => $key->removableAt($retention),
-                },
+                $key->nextTransitionAt($announcement, $retention),
             ),
             $this->keys->all(),
         );

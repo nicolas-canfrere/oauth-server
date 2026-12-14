@@ -103,12 +103,12 @@ final readonly class DbalKeyStore implements KeyStoreInterface
             }
 
             $active = array_find($keysOfItsAlgorithm, static fn(ServerKey $key): bool => $key->state() === KeyState::Active);
-            $retired = null;
-            if ($active !== null) {
-                $this->connection->executeStatement('UPDATE signing_key SET retired_at = to_timestamp(?) WHERE kid = ?', [$now, $active->kid]);
-                $retired = new ServerKey($active->kid, $active->algorithm, $active->publicJwk, $active->sealedPrivateJwk, $active->createdAt, $active->activatedAt, $now);
+            $retired = $active?->retire($now);
+            // The retirement comes first: the unique index allows one active key per algorithm.
+            if ($retired !== null) {
+                $this->updateInstants($retired);
             }
-            $this->connection->executeStatement('UPDATE signing_key SET activated_at = to_timestamp(?) WHERE kid = ?', [$now, $kid]);
+            $this->updateInstants($key->activate($now));
 
             return new ActivationResult(ActivationOutcome::Activated, $retired);
         });
@@ -118,6 +118,14 @@ final readonly class DbalKeyStore implements KeyStoreInterface
     public function remove(string $kid): bool
     {
         return $this->connection->executeStatement('DELETE FROM signing_key WHERE kid = ?', [$kid]) > 0;
+    }
+
+    private function updateInstants(ServerKey $key): void
+    {
+        $this->connection->executeStatement(
+            'UPDATE signing_key SET activated_at = to_timestamp(?), retired_at = to_timestamp(?) WHERE kid = ?',
+            [$key->activatedAt, $key->retiredAt, $key->kid],
+        );
     }
 
     /**

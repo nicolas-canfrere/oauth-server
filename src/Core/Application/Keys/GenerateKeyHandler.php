@@ -40,14 +40,12 @@ final readonly class GenerateKeyHandler
 
         $key = Key::fromJwk($privateJwk, null);
         $kid = $key->thumbprint();
-        $this->keys->add(new ServerKey(
+        $this->keys->add(ServerKey::announce(
             $kid,
             $command->algorithm,
             $key->publicJwk(),
             $sealedPrivateJwk,
             $this->clock->now()->getTimestamp(),
-            null,
-            null,
         ));
         $this->logger->info('Signing key created', ['kid' => $kid, 'algorithm' => $command->algorithm]);
 

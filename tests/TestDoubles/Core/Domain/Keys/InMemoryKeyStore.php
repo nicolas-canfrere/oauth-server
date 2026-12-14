@@ -62,11 +62,11 @@ final class InMemoryKeyStore implements KeyStoreInterface, \Countable
         $retired = null;
         foreach ($this->keys as $other) {
             if ($other->algorithm === $key->algorithm && $other->state() === KeyState::Active) {
-                $retired = self::withInstants($other, $other->activatedAt, $now);
+                $retired = $other->retire($now);
                 $this->add($retired);
             }
         }
-        $this->add(self::withInstants($key, $now, null));
+        $this->add($key->activate($now));
 
         return new ActivationResult(ActivationOutcome::Activated, $retired);
     }
@@ -87,10 +87,5 @@ final class InMemoryKeyStore implements KeyStoreInterface, \Countable
     public function count(): int
     {
         return \count($this->keys);
-    }
-
-    private static function withInstants(ServerKey $key, ?int $activatedAt, ?int $retiredAt): ServerKey
-    {
-        return new ServerKey($key->kid, $key->algorithm, $key->publicJwk, $key->sealedPrivateJwk, $key->createdAt, $activatedAt, $retiredAt);
     }
 }
