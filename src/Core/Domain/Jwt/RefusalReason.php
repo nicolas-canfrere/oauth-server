@@ -39,4 +39,7 @@ enum RefusalReason: string
     case AmbiguousKeyId = 'ambiguous_key_id';
     case InvalidConfiguration = 'invalid_configuration';
     case UnreadableKey = 'unreadable_key';
+    case KeyNotFound = 'key_not_found';
+    case KeyNotAnnounced = 'key_not_announced';
+    case AnnouncementDelayNotElapsed = 'announcement_delay_not_elapsed';
 }

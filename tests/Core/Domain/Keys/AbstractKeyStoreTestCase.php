@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Core\Domain\Keys;
 
+use App\Core\Domain\Keys\ActivationOutcome;
 use App\Core\Domain\Keys\KeyStoreInterface;
 use App\Core\Domain\Keys\ServerKey;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -16,6 +17,8 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 abstract class AbstractKeyStoreTestCase extends KernelTestCase
 {
     private const int CREATED_AT = 1797240600;
+
+    private const int ACTIVATED_AT = self::CREATED_AT + 86400;
 
     /**
      * @return iterable<string, array{?int, ?int}>
@@ -59,6 +62,98 @@ abstract class AbstractKeyStoreTestCase extends KernelTestCase
         self::assertNull($found);
     }
 
+    #[Test]
+    public function it_should_activate_an_announced_key_and_retire_the_active_key_of_its_algorithm(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $active = self::serverKey('RS256', random_bytes(64), self::CREATED_AT + 60, null);
+        $announced = self::serverKey('RS256', random_bytes(64), null, null);
+        $otherAlgorithm = [
+            self::serverKey('ES256', random_bytes(64), self::CREATED_AT + 60, null),
+            self::serverKey('ES256', random_bytes(64), null, null),
+        ];
+        foreach ([$active, $announced, ...$otherAlgorithm] as $key) {
+            $store->add($key);
+        }
+
+        // WHEN
+        $result = $store->activate($announced->kid, self::ACTIVATED_AT);
+
+        // THEN
+        self::assertSame(ActivationOutcome::Activated, $result->outcome);
+        $retired = self::withInstants($active, self::CREATED_AT + 60, self::ACTIVATED_AT);
+        self::assertSame((array) $retired, (array) $result->retired);
+        self::assertSame((array) $retired, (array) $store->find($active->kid));
+        self::assertSame((array) self::withInstants($announced, self::ACTIVATED_AT, null), (array) $store->find($announced->kid));
+        foreach ($otherAlgorithm as $key) {
+            self::assertSame((array) $key, (array) $store->find($key->kid));
+        }
+    }
+
+    #[Test]
+    public function it_should_retire_nothing_when_the_algorithm_has_no_active_key(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $announced = self::serverKey('RS256', random_bytes(64), null, null);
+        $unchanged = [
+            self::serverKey('RS256', random_bytes(64), self::CREATED_AT + 60, self::CREATED_AT + 3600),
+            self::serverKey('ES256', random_bytes(64), self::CREATED_AT + 60, null),
+        ];
+        foreach ([$announced, ...$unchanged] as $key) {
+            $store->add($key);
+        }
+
+        // WHEN
+        $result = $store->activate($announced->kid, self::ACTIVATED_AT);
+
+        // THEN
+        self::assertSame(ActivationOutcome::Activated, $result->outcome);
+        self::assertNull($result->retired);
+        self::assertSame((array) self::withInstants($announced, self::ACTIVATED_AT, null), (array) $store->find($announced->kid));
+        foreach ($unchanged as $key) {
+            self::assertSame((array) $key, (array) $store->find($key->kid));
+        }
+    }
+
+    /**
+     * @return iterable<string, array{string, ActivationOutcome}>
+     */
+    public static function keysThatAreAbsentOrNotAnnounced(): iterable
+    {
+        yield 'unknown kid' => ['unknown', ActivationOutcome::NotFound];
+        yield 'active key' => ['active', ActivationOutcome::NotAnnounced];
+        yield 'retired key' => ['retired', ActivationOutcome::NotAnnounced];
+    }
+
+    #[Test]
+    #[DataProvider('keysThatAreAbsentOrNotAnnounced')]
+    public function it_should_change_nothing_when_the_key_is_absent_or_not_announced(string $target, ActivationOutcome $expected): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $keys = [
+            'active' => self::serverKey('RS256', random_bytes(64), self::CREATED_AT + 60, null),
+            'retired' => self::serverKey('RS256', random_bytes(64), self::CREATED_AT + 60, self::CREATED_AT + 3600),
+            'announced' => self::serverKey('RS256', random_bytes(64), null, null),
+        ];
+        foreach ($keys as $key) {
+            $store->add($key);
+        }
+        $kid = isset($keys[$target]) ? $keys[$target]->kid : self::freshKid();
+
+        // WHEN
+        $result = $store->activate($kid, self::ACTIVATED_AT);
+
+        // THEN
+        self::assertSame($expected, $result->outcome);
+        self::assertNull($result->retired);
+        foreach ($keys as $key) {
+            self::assertSame((array) $key, (array) $store->find($key->kid));
+        }
+    }
+
     abstract protected function createStore(): KeyStoreInterface;
 
     protected static function serverKey(string $algorithm, string $sealedPrivateJwk, ?int $activatedAt, ?int $retiredAt): ServerKey
@@ -74,6 +169,11 @@ abstract class AbstractKeyStoreTestCase extends KernelTestCase
             $activatedAt,
             $retiredAt,
         );
+    }
+
+    private static function withInstants(ServerKey $key, ?int $activatedAt, ?int $retiredAt): ServerKey
+    {
+        return new ServerKey($key->kid, $key->algorithm, $key->publicJwk, $key->sealedPrivateJwk, $key->createdAt, $activatedAt, $retiredAt);
     }
 
     private static function freshKid(): string

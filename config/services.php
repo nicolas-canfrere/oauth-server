@@ -11,6 +11,7 @@ return App::config([
             'autoconfigure' => true,
             'bind' => [
                 '$encryptionSecret' => '%env(KEY_ENCRYPTION_SECRET)%',
+                '$announcementDelay' => '%env(int:KEY_ANNOUNCEMENT_DELAY)%',
             ],
         ],
         'App\\' => [

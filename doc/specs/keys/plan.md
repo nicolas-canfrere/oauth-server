@@ -543,7 +543,7 @@ règle « la clé active seulement ».
 
 ### T09 — Activer une clé
 
-- Status: todo
+- Status: done
 - Implements: INV-23, INV-24, INV-25, INV-26, INV-33 (activation), INV-55 (activations, retrait), SC-17, SC-18, SC-19, SC-20, SC-25 (délai d'annonce négatif, activation), SC-27 (activations), SC-28 (activation), CON-04, CON-05, CON-12, CON-13, DEC-02, DEC-06, DEC-08, DEC-13, DEC-18, DEC-22
 - Files: create `src/Core/Domain/Keys/KeyState.php`, `src/Core/Domain/Keys/Delay.php`,
   `src/Core/Domain/Keys/ActivationOutcome.php`, `src/Core/Domain/Keys/ActivationResult.php`,

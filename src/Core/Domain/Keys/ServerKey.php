@@ -19,4 +19,24 @@ final readonly class ServerKey
         public ?int $activatedAt,
         public ?int $retiredAt,
     ) {}
+
+    /**
+     * Announced without an activation instant, active with one and no retirement instant, retired with both.
+     */
+    public function state(): KeyState
+    {
+        if ($this->activatedAt === null) {
+            return KeyState::Announced;
+        }
+
+        return $this->retiredAt === null ? KeyState::Active : KeyState::Retired;
+    }
+
+    /**
+     * The first instant at which the key can be activated without forcing.
+     */
+    public function activableAt(Delay $announcement): int
+    {
+        return $this->createdAt + $announcement->seconds;
+    }
 }
