@@ -997,7 +997,7 @@ règle « la clé active seulement ».
 
 ### T19 — Un seul protocole pour les commandes console
 
-- Status: todo
+- Status: done
 - Implements: INV-53, INV-54, CON-01, CON-02, CON-03. Tâche ajoutée le 14 décembre 2026 après une revue d'architecture, avec l'accord de Nicolas : la méthode `refuse` est recopiée dans sept commandes, la constante `INVALID_USAGE` dans cinq, la lecture d'un fichier dans deux.
 - Files: create `src/UserInterface/Cli/ConsoleProtocol.php` ; modify
   `src/UserInterface/Cli/ActivateKeyConsoleCommand.php`, `src/UserInterface/Cli/GenerateKeyConsoleCommand.php`,

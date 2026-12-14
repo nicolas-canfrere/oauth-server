@@ -10,7 +10,6 @@ use App\Core\Application\Keys\ListKeysQuery;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
-use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -31,7 +30,7 @@ final class ListKeysConsoleCommand extends Command
         try {
             $keys = ($this->handler)(new ListKeysQuery());
         } catch (KeyRefusedException $refusal) {
-            return self::refuse($output, $refusal->reason, $refusal->getMessage());
+            return ConsoleProtocol::refuse($output, $refusal->reason, $refusal->getMessage());
         }
 
         foreach ($keys as $key) {
@@ -48,16 +47,5 @@ final class ListKeysConsoleCommand extends Command
         }
 
         return Command::SUCCESS;
-    }
-
-    /**
-     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output.
-     */
-    private static function refuse(OutputInterface $output, string $reason, string $message): int
-    {
-        $errorOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
-        $errorOutput->writeln($reason . ': ' . $message, OutputInterface::OUTPUT_RAW);
-
-        return Command::FAILURE;
     }
 }

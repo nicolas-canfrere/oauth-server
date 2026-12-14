@@ -14,7 +14,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
-use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
 /**
@@ -25,9 +24,6 @@ use Symfony\Component\Console\Output\OutputInterface;
 #[AsCommand(name: 'app:jwt:sign', description: 'Signs a JWT with a JWK or with the active key of the server')]
 final class SignJwtConsoleCommand extends Command
 {
-    // `UserInterface` does not reach `Core/Domain`: the only reason of its own is written here.
-    private const string INVALID_USAGE = 'invalid_usage';
-
     public function __construct(
         private readonly SignJwtHandler $handler,
         private readonly SignJwtWithServerKeyHandler $serverKeyHandler,
@@ -49,9 +45,8 @@ final class SignJwtConsoleCommand extends Command
     {
         $command = self::command($input);
         if ($command === null) {
-            return self::refuse(
+            return ConsoleProtocol::refuseUsage(
                 $output,
-                self::INVALID_USAGE,
                 'The command needs either --key and a readable key file or --server-key and --alg, --typ and the claims.',
             );
         }
@@ -59,7 +54,7 @@ final class SignJwtConsoleCommand extends Command
         try {
             $jwt = $this->sign($command);
         } catch (JwtRefusedException $refusal) {
-            return self::refuse($output, $refusal->reason, $refusal->getMessage());
+            return ConsoleProtocol::refuse($output, $refusal->reason, $refusal->getMessage());
         }
 
         $output->writeln($jwt, OutputInterface::OUTPUT_RAW);
@@ -79,9 +74,9 @@ final class SignJwtConsoleCommand extends Command
      */
     private static function command(InputInterface $input): SignJwtCommand|SignJwtWithServerKeyCommand|null
     {
-        $type = $input->getOption('typ');
+        $type = ConsoleProtocol::option($input, 'typ');
         $claims = $input->getArgument('claims');
-        if (!\is_string($type) || !\is_string($claims)) {
+        if ($type === null || !\is_string($claims)) {
             return null;
         }
 
@@ -95,12 +90,9 @@ final class SignJwtConsoleCommand extends Command
      */
     private static function keyCommand(InputInterface $input, string $type, string $claims): ?SignJwtCommand
     {
-        $keyFile = $input->getOption('key');
-        $algorithm = $input->getOption('alg');
-        // `is_file` first: `file_get_contents('')` throws a `ValueError`.
-        $jwk = \is_string($keyFile) && is_file($keyFile) ? @file_get_contents($keyFile) : false;
+        $jwk = ConsoleProtocol::fileContent(ConsoleProtocol::option($input, 'key'));
 
-        return $jwk === false ? null : new SignJwtCommand($jwk, \is_string($algorithm) ? $algorithm : null, $type, $claims);
+        return $jwk === null ? null : new SignJwtCommand($jwk, ConsoleProtocol::option($input, 'alg'), $type, $claims);
     }
 
     /**
@@ -108,21 +100,10 @@ final class SignJwtConsoleCommand extends Command
      */
     private static function serverKeyCommand(InputInterface $input, string $type, string $claims): ?SignJwtWithServerKeyCommand
     {
-        $algorithm = $input->getOption('alg');
+        $algorithm = ConsoleProtocol::option($input, 'alg');
 
-        return $input->getOption('key') === null && \is_string($algorithm)
+        return ConsoleProtocol::option($input, 'key') === null && $algorithm !== null
             ? new SignJwtWithServerKeyCommand($algorithm, $type, $claims)
             : null;
-    }
-
-    /**
-     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output.
-     */
-    private static function refuse(OutputInterface $output, string $reason, string $message): int
-    {
-        $errorOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
-        $errorOutput->writeln($reason . ': ' . $message, OutputInterface::OUTPUT_RAW);
-
-        return Command::FAILURE;
     }
 }
