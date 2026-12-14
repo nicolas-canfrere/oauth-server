@@ -1,7 +1,7 @@
 ---
 feature: keys
 status: approved
-state: pending
+state: in-progress
 created: 2026-12-14
 completed: none
 brief: doc/specs/keys/brief.md

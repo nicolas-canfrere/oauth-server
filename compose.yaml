@@ -25,8 +25,27 @@ services:
       # Ensure that host.docker.internal is correctly defined on Linux
       - host.docker.internal:host-gateway
     tty: true
+    depends_on:
+      postgres:
+        condition: service_healthy
 
-# Volumes nécessaires pour les certificats et la configuration de Caddy
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+    volumes:
+      # Since PostgreSQL 18, the image keeps its data under /var/lib/postgresql/<major>/docker: mount the parent.
+      - postgres_data:/var/lib/postgresql
+
+# Volumes nécessaires pour les certificats et la configuration de Caddy, et pour les données de PostgreSQL
 volumes:
   caddy_data:
   caddy_config:
+  postgres_data:

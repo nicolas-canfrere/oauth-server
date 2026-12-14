@@ -9,3 +9,18 @@ services:
     environment:
       XDEBUG_MODE: "${XDEBUG_MODE:-off}"
       APP_ENV: test
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "app"]
+      interval: 2s
+      timeout: 5s
+      retries: 30

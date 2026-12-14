@@ -2,6 +2,7 @@
 feature: keys
 status: approved
 spec: doc/specs/keys/spec.md
+base: 2341b899496a83b6db751fb6924cd971f3080a80
 ---
 
 # Plan — keys
@@ -172,7 +173,7 @@ règle « la clé active seulement ».
 
 ### T01 — PostgreSQL entre dans le dépôt, avec la table `signing_key`
 
-- Status: todo
+- Status: done
 - Implements: DEC-03, CON-10, CON-12 (`DATABASE_URL`), INV-25 (index), INV-57, SC-34, SC-28 (scénario « la base refuse une seconde clé active »), Q-01, Q-02
 - Files: modify `composer.json`, `composer.lock`, `symfony.lock`, `config/bundles.php`, `config/reference.php`, `.env`,
   `compose.yaml`, `compose.test.yaml`, `compose.ci.yaml`, `Makefile`, `Dockerfile`, `phpunit.dist.xml` ; create

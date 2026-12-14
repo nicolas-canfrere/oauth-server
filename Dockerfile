@@ -106,6 +106,7 @@ COPY config config
 COPY .env .env.test phpunit.dist.xml phpstan.dist.neon .php-cs-fixer.dist.php ./
 COPY tests tests
 COPY src src
+COPY migrations migrations
 COPY deptrac.yaml ./
 COPY infection.json5 ./
 COPY composer.json ./
@@ -163,6 +164,7 @@ COPY bin bin
 COPY public public
 COPY config config
 COPY src src
+COPY migrations migrations
 # https://symfony.com/doc/current/configuration.html#configuring-environment-variables-in-production
 RUN echo "<?php return [];" >.env.local.php
 
