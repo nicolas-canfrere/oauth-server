@@ -1035,7 +1035,7 @@ règle « la clé active seulement ».
 
 ### T20 — Un `--alg` vide avec `--server-key` est un usage incorrect
 
-- Status: todo
+- Status: done
 - Implements: INV-54, SC-33 (ligne « `app:jwt:sign --server-key --alg=`, valeur vide »), CON-02, DEC-28. Tâche ajoutée au contrôle de dérive (X6).
 - Files: modify `src/UserInterface/Cli/SignJwtConsoleCommand.php`, `tests/UserInterface/Cli/SignJwtConsoleCommandTest.php`
 - Read first:

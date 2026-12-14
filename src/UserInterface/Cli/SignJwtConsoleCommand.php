@@ -96,13 +96,14 @@ final class SignJwtConsoleCommand extends Command
     }
 
     /**
-     * @return SignJwtWithServerKeyCommand|null the command, or null when `--alg` is missing or `--key` is given too
+     * @return SignJwtWithServerKeyCommand|null the command, or null when `--alg` is missing or empty, or when `--key`
+     *                                          is given too
      */
     private static function serverKeyCommand(InputInterface $input, string $type, string $claims): ?SignJwtWithServerKeyCommand
     {
-        $algorithm = ConsoleProtocol::option($input, 'alg');
+        $algorithm = ConsoleProtocol::option($input, 'alg') ?? '';
 
-        return ConsoleProtocol::option($input, 'key') === null && $algorithm !== null
+        return ConsoleProtocol::option($input, 'key') === null && $algorithm !== ''
             ? new SignJwtWithServerKeyCommand($algorithm, $type, $claims)
             : null;
     }

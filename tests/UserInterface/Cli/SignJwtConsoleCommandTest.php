@@ -145,6 +145,7 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
         yield 'neither key nor server key' => [['--alg' => 'ES256', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'key and server key' => [['--key' => self::KEY_FILE, '--server-key' => true, '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'server key without an algorithm' => [['--server-key' => true, '--typ' => 'JWT', 'claims' => '{}']];
+        yield 'server key with an empty algorithm' => [['--server-key' => true, '--alg' => '', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'no key' => [['--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'no claims' => [['--key' => self::KEY_FILE, '--alg' => 'HS256', '--typ' => 'JWT']];
         yield 'empty key' => [['--key' => '', '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
