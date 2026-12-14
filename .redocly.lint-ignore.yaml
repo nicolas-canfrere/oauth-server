@@ -1,9 +1,10 @@
 # This file instructs Redocly's linter to ignore the rules contained for specific parts of your API.
 # See https://redocly.com/docs/cli/ for more information.
 openapi.yaml:
-  # Public and parameterless probe: this route has no client error to answer.
+  # Public and parameterless routes: they have no client error to answer.
   operation-4xx-response:
     - '#/paths/~1ready/get/responses'
+    - '#/paths/~1.well-known~1jwks.json/get/responses'
   # No deployment target in the boilerplate: the only server is the local one. Replace it with the real URL once the
   # app is deployed, then drop this entry.
   no-server-example.com:
