@@ -27,7 +27,7 @@
     "mutators": {
         "@default": true
         // A genuinely equivalent mutant is ignored here, for its mutator only, on the narrowest scope, with the
-        // reason in a comment (AGENTS.md, "Testing"). Never disable a mutator or exclude a file. Example:
+        // reason in a comment (CONTRIBUTING.md, "Gates qualité"). Never disable a mutator or exclude a file. Example:
         //
         // "GreaterThan": {
         //     "ignore": [

@@ -27,8 +27,13 @@ bricks and how to add them are in [`doc/modules/`](doc/modules/README.md).
 - **Test first, behaviour only.** No code in `src/` before a failing test; never mock a class of `src/`, never
   assert a call. A port's in-memory double and its real adapter pass the same abstract contract test (a double that
   only records its calls is exempt). Shape and doubles: [CONTRIBUTING › Tests](CONTRIBUTING.md#tests).
+  Once a test fails for the right reason, it no longer changes while you implement: if you believe it is wrong,
+  stop and say so, never adapt it to the code.
 - **Gates are never lowered.** 100% statement coverage, CRAP < 9, 100% MSI, PHPStan `max`: fix the code or the
-  test, never add `@phpstan-ignore`, a baseline, an exclusion or a lower threshold.
+  test, never add `@phpstan-ignore`, a baseline, an exclusion or a lower threshold. A surviving mutant first asks
+  whether an expected behaviour needs that code: if none does, remove the code
+  ([CONTRIBUTING › Gates qualité](CONTRIBUTING.md#gates-qualité)). An agent never adds an ignore entry itself
+  (`infection.json5`, `.redocly.lint-ignore.yaml`): it stops and proposes the entry with its reason.
 - **`make ci` green** before a task is done. PHP and Composer only run in containers: go through `make` (`make help`).
 
 ## Generated files: never edit by hand

@@ -95,9 +95,15 @@ Mesurés sur `src/` seulement. On ne baisse jamais un seuil, on n'exclut jamais 
   - En pull request, seules les lignes modifiées sont mutées (`MUTATION_DIFF_BASE=origin/main`) ; un push sur `main`
     mute tout `src/`, pour attraper un test affaibli sur du code inchangé.
   - La couverture vient de PCOV ; il est coupé pendant les mutants, qui n'en ont pas besoin.
-  - Un mutant **réellement** équivalent (aucun test ne peut le distinguer) s'ignore dans `infection.json5` pour son
-    seul mutateur, au plus étroit (`ignore` sur la méthode, `ignoreSourceCodeByRegex` sur la ligne), avec un
-    commentaire qui dit pourquoi. Un mutant qu'un test pourrait tuer n'est pas équivalent : écrire le test.
+  - Un mutant qui survit se traite dans cet ordre :
+    1. Aucun comportement attendu ne demande ce code (une garde « au cas où », un appel sans effet visible, une
+       branche que rien n'atteint) : le retirer. L'implémentation devait être le minimum qui fait passer les tests.
+    2. Un comportement attendu le demande : il manquait un test à l'étape « Tests d'abord ». L'écrire, et vérifier
+       qu'il échoue quand on retire ce code.
+    3. Le mutant est **réellement** équivalent (aucun test ne peut le distinguer) : il s'ignore dans
+       `infection.json5` pour son seul mutateur, au plus étroit (`ignore` sur la méthode,
+       `ignoreSourceCodeByRegex` sur la ligne), avec un commentaire qui dit pourquoi. Un agent de code ne l'ajoute
+       pas lui-même : il s'arrête et le propose ([`AGENTS.md`](AGENTS.md)).
 - **PHPStan** niveau `max` : types précis, ni `@phpstan-ignore` ni baseline.
 - **OpenAPI** (`make openapi-check`, `make openapi-lint`) : un finding Redocly se corrige dans les attributs ; s'il
   ne correspond à rien de réel, il s'ignore dans `.redocly.lint-ignore.yaml` avec un commentaire. Jamais de règle
