@@ -22,6 +22,10 @@ final class VerifyJwtConsoleCommandTest extends KernelTestCase
     // Stands, in the input of a data provider, for the path of a file that holds the JWK of the vector rfc7515-a1.
     private const string KEY_FILE = '<key file>';
 
+    // Stands, in the input of a data provider, for the path of a file that holds a JWK Set with the public key of the
+    // vector rfc7515-a2.
+    private const string KEY_SET_FILE = '<key set file>';
+
     // One second before the `exp` of the JWS of the vector rfc7515-a1.
     private const int NOW = 1300819379;
 
@@ -135,6 +139,57 @@ final class VerifyJwtConsoleCommandTest extends KernelTestCase
     }
 
     #[Test]
+    public function it_should_write_the_header_and_the_claims_of_a_jwt_verified_with_a_jwk_set(): void
+    {
+        // GIVEN
+        $application = self::application();
+        $claims = '{"iss":"https://as.example","exp":1300819440}';
+        $token = TokenForge::rsa('rfc7515-a2', '{"alg":"RS256","typ":"JWT","kid":"r"}', $claims, \OPENSSL_ALGO_SHA256);
+        $publicJwk = Key::fromJwk(RfcVectors::jwkJson('rfc7515-a2', ['kid' => 'r']), 'RS256')->publicJwk();
+        $expectations = ['--typ' => 'JWT', '--iss' => 'https://as.example', '--no-aud' => true, 'token' => $token];
+        $withKey = new CommandTester($application->find('app:jwt:verify'));
+        $withKey->execute(['--key' => $this->keyFile($publicJwk), ...$expectations], ['capture_stderr_separately' => true]);
+        $withKeySet = new CommandTester($application->find('app:jwt:verify'));
+
+        // WHEN
+        $withKeySet->execute(
+            ['--jwks' => $this->keyFile('{"keys":[' . $publicJwk . ']}'), ...$expectations],
+            ['capture_stderr_separately' => true],
+        );
+
+        // THEN
+        self::assertSame(0, $withKeySet->getStatusCode());
+        self::assertSame('{"alg":"RS256","typ":"JWT","kid":"r"}' . "\n" . $claims . "\n", $withKeySet->getDisplay());
+        self::assertSame('', $withKeySet->getErrorOutput());
+        self::assertSame(0, $withKey->getStatusCode());
+        self::assertSame($withKey->getDisplay(), $withKeySet->getDisplay());
+    }
+
+    #[Test]
+    public function it_should_write_the_reason_of_a_refused_jwk_set_on_the_error_output(): void
+    {
+        // GIVEN
+        $tester = self::tester();
+
+        // WHEN
+        $tester->execute(
+            [
+                '--jwks' => $this->keyFile('{"keys":7}'),
+                '--typ' => 'JWT',
+                '--iss' => 'joe',
+                '--no-aud' => true,
+                'token' => RfcVectors::token('rfc7515-a1'),
+            ],
+            ['capture_stderr_separately' => true],
+        );
+
+        // THEN
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertStringStartsWith('malformed_key_set:', $tester->getErrorOutput());
+    }
+
+    #[Test]
     public function it_should_write_the_header_and_the_claims_without_reading_console_tags_in_them(): void
     {
         // GIVEN
@@ -244,6 +299,17 @@ final class VerifyJwtConsoleCommandTest extends KernelTestCase
         yield 'issuer without a value' => [
             ['--key' => self::KEY_FILE, '--alg' => 'HS256', '--typ' => 'JWT', '--iss' => null, '--no-aud' => true, 'token' => 'a.b.c'],
         ];
+        yield 'neither key nor key set' => [['--typ' => 'JWT', '--no-iss' => true, '--no-aud' => true, 'token' => 'a.b.c']];
+        yield 'key and key set' => [
+            ['--key' => self::KEY_FILE, '--jwks' => self::KEY_SET_FILE, '--typ' => 'JWT', '--no-iss' => true, '--no-aud' => true, 'token' => 'a.b.c'],
+        ];
+        yield 'key set with an algorithm' => [
+            ['--jwks' => self::KEY_SET_FILE, '--alg' => 'RS256', '--typ' => 'JWT', '--no-iss' => true, '--no-aud' => true, 'token' => 'a.b.c'],
+        ];
+        yield 'absent key set file' => [
+            ['--jwks' => 'absent.json', '--typ' => 'JWT', '--no-iss' => true, '--no-aud' => true, 'token' => 'a.b.c'],
+        ];
+        yield 'key set without a value' => [['--jwks' => null, '--typ' => 'JWT', '--no-iss' => true, '--no-aud' => true, 'token' => 'a.b.c']];
     }
 
     /**
@@ -404,6 +470,9 @@ final class VerifyJwtConsoleCommandTest extends KernelTestCase
     {
         if (($input['--key'] ?? null) === self::KEY_FILE) {
             $input['--key'] = $this->keyFile(RfcVectors::jwkJson('rfc7515-a1'));
+        }
+        if (($input['--jwks'] ?? null) === self::KEY_SET_FILE) {
+            $input['--jwks'] = $this->keyFile('{"keys":[' . RfcVectors::publicJwkJson('rfc7515-a2') . ']}');
         }
 
         return $input;

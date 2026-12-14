@@ -1,0 +1,41 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\UserInterface\Cli;
+
+use App\Core\Application\Keys\KeyRefusedException;
+use App\Core\Application\Keys\PruneKeysCommand;
+use App\Core\Application\Keys\PruneKeysHandler;
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Console\Input\InputInterface;
+use Symfony\Component\Console\Output\OutputInterface;
+
+/**
+ * Removes every retired server key whose retention delay has elapsed, and writes `<kid> removed` for each of them.
+ */
+#[AsCommand(name: 'app:keys:prune', description: 'Removes the retired server keys whose retention delay has elapsed')]
+final class PruneKeysConsoleCommand extends Command
+{
+    public function __construct(
+        private readonly PruneKeysHandler $handler,
+    ) {
+        parent::__construct();
+    }
+
+    protected function execute(InputInterface $input, OutputInterface $output): int
+    {
+        try {
+            $pruned = ($this->handler)(new PruneKeysCommand());
+        } catch (KeyRefusedException $refusal) {
+            return ConsoleProtocol::refuse($output, $refusal->reason, $refusal->getMessage());
+        }
+
+        foreach ($pruned as $kid) {
+            $output->writeln($kid . ' removed', OutputInterface::OUTPUT_RAW);
+        }
+
+        return Command::SUCCESS;
+    }
+}

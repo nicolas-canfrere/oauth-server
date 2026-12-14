@@ -29,9 +29,7 @@ final class Jwt
             throw new RefusalException(RefusalReason::InvalidClaims, 'The claims are not a JSON object of well-typed registered claims.');
         }
 
-        $headerJson = \sprintf('{"alg":"%s","typ":"%s"}', $key->algorithm()->value, $type);
-
-        return Jws::sign($headerJson, $claimsJson, $key);
+        return Jws::sign(self::header($type, $key), $claimsJson, $key);
     }
 
     /**
@@ -43,7 +41,24 @@ final class Jwt
     {
         $key->assertCanVerify();
 
-        $jws = Jws::verify($token, $key);
+        return self::withExpectedClaims(Jws::verify($token, $key), $expectations, $now);
+    }
+
+    /**
+     * Verifies the JWS with the key of the set that its `kid` designates, then checks the JWT as `verify` does: the
+     * key is checked once chosen, after the header.
+     */
+    public static function verifyWithKeySet(string $token, JwkSet $keys, Expectations $expectations, int $now): DecodedJwt
+    {
+        return self::withExpectedClaims(Jws::verifyWithKeySet($token, $keys), $expectations, $now);
+    }
+
+    /**
+     * Checks a verified JWS, in this order: the type, then that the claims are a JSON object of well-typed registered
+     * claims, then the issuer, then the audience, then the expiration, then `nbf`.
+     */
+    private static function withExpectedClaims(DecodedJws $jws, Expectations $expectations, int $now): DecodedJwt
+    {
         if (!self::hasTheExpectedType($jws->header, $expectations->type)) {
             throw new RefusalException(RefusalReason::UnexpectedType, 'The type of the token is not the expected type.');
         }
@@ -61,6 +76,17 @@ final class Jwt
         self::checkTheValidityPeriod($claims, $expectations, $now);
 
         return new DecodedJwt($jws->headerJson, $jws->payload, $jws->header, $claims->toArray());
+    }
+
+    /**
+     * `alg`, `typ`, then the `kid` of the key when it has one, written as `json_encode` writes it without option.
+     */
+    private static function header(string $type, Key $key): string
+    {
+        $kid = $key->kid();
+        $kidMember = $kid === null ? '' : ',"kid":' . json_encode($kid, \JSON_THROW_ON_ERROR);
+
+        return \sprintf('{"alg":"%s","typ":"%s"%s}', $key->algorithm()->value, $type, $kidMember);
     }
 
     /**

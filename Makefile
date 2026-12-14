@@ -52,6 +52,13 @@ php-cli: ## PHP runtime
 console: ## Run a Symfony console command, e.g. make console CMD="debug:router"
 	$(DOCKER_COMPOSE_RUN) php bin/console $(CMD)
 
+##@ Database
+migrate: ## Run the database migrations
+	$(DOCKER_COMPOSE_RUN) php bin/console doctrine:migrations:migrate --no-interaction
+
+generate-migration: ## Generate an empty migration, to write by hand
+	$(DOCKER_COMPOSE_RUN) php bin/console doctrine:migrations:generate
+
 ##@ Run
 up: ## Start the application on http://localhost:$(HTTP_PORT)
 	$(DOCKER_COMPOSE) up -d --wait
@@ -106,15 +113,18 @@ openapi-lint: ## Lint openapi.yaml with Redocly
 test: DOCKER_COMPOSE_FILE = compose.test.yaml
 test: install test-ci ## Run all tests
 
+# Creates the test database when it is missing, then brings its schema up to date: every run of PHPUnit starts with it.
+TEST_DATABASE = bin/console doctrine:database:create --if-not-exists --env=test && bin/console doctrine:migrations:migrate --no-interaction --env=test
+
 test-ci: ## Run all tests without installing dependencies (CI)
-	$(DOCKER_COMPOSE_RUN) -T php bin/phpunit $(R)
+	$(DOCKER_COMPOSE_RUN) -T php sh -c "$(TEST_DATABASE) && bin/phpunit $(R)"
 
 # Infection threads: CPU count - 1, at least 1.
 MUTATION_THREADS ?= $(shell n=$$(nproc 2>/dev/null || sysctl -n hw.ncpu); [ "$$n" -gt 1 ] && echo $$((n - 1)) || echo 1)
 
 # Infection reuses this coverage instead of running the whole suite again: coverage-xml/ and junit.xml are its names.
 COVERAGE_DIR = var/coverage
-CRAP_CHECK = rm -rf $(COVERAGE_DIR) && bin/phpunit --coverage-crap4j $(COVERAGE_DIR)/crap4j.xml --coverage-clover $(COVERAGE_DIR)/clover.xml --coverage-xml $(COVERAGE_DIR)/coverage-xml --log-junit $(COVERAGE_DIR)/junit.xml && bin/crap-check $(COVERAGE_DIR)/crap4j.xml 9 && bin/coverage-check $(COVERAGE_DIR)/clover.xml 100
+CRAP_CHECK = $(TEST_DATABASE) && rm -rf $(COVERAGE_DIR) && bin/phpunit --coverage-crap4j $(COVERAGE_DIR)/crap4j.xml --coverage-clover $(COVERAGE_DIR)/clover.xml --coverage-xml $(COVERAGE_DIR)/coverage-xml --log-junit $(COVERAGE_DIR)/junit.xml && bin/crap-check $(COVERAGE_DIR)/crap4j.xml 9 && bin/coverage-check $(COVERAGE_DIR)/clover.xml 100
 
 crap: ## Run the tests with coverage and fail on any method with CRAP >= 9 or any uncovered statement
 	$(DOCKER_COMPOSE_RUN) -T php sh -c "$(CRAP_CHECK)"

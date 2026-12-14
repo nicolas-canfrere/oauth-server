@@ -55,6 +55,48 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
         );
     }
 
+    #[Test]
+    public function it_should_sign_with_the_active_key_of_the_server(): void
+    {
+        // GIVEN
+        $application = new Application(self::bootKernel());
+        $kid = self::activeKey($application, 'ES256');
+        $tester = new CommandTester($application->find('app:jwt:sign'));
+
+        // WHEN
+        $tester->execute(
+            ['--server-key' => true, '--alg' => 'ES256', '--typ' => 'JWT', 'claims' => '{"iss":"https://as.example","exp":4102444800}'],
+            ['capture_stderr_separately' => true],
+        );
+
+        // THEN
+        self::assertSame(0, $tester->getStatusCode());
+        self::assertMatchesRegularExpression('/\A[\w-]+\.[\w-]+\.[\w-]+\n\z/', $tester->getDisplay());
+        self::assertSame(
+            '{"alg":"ES256","typ":"JWT","kid":"' . $kid . '"}',
+            base64_decode(strtr(explode('.', $tester->getDisplay())[0], '-_', '+/'), true),
+        );
+        self::assertSame('', $tester->getErrorOutput());
+    }
+
+    #[Test]
+    public function it_should_write_the_reason_when_no_key_is_active(): void
+    {
+        // GIVEN
+        $tester = self::tester();
+
+        // WHEN
+        $tester->execute(
+            ['--server-key' => true, '--alg' => 'RS256', '--typ' => 'JWT', 'claims' => '{}'],
+            ['capture_stderr_separately' => true],
+        );
+
+        // THEN
+        self::assertSame(1, $tester->getStatusCode());
+        self::assertSame('', $tester->getDisplay());
+        self::assertStringStartsWith('no_active_key:', $tester->getErrorOutput());
+    }
+
     /**
      * @return iterable<string, array{array<string, string>, string}>
      */
@@ -96,10 +138,14 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
     }
 
     /**
-     * @return iterable<string, array{array<string, string|null>}>
+     * @return iterable<string, array{array<string, string|bool|null>}>
      */
     public static function invalidUsages(): iterable
     {
+        yield 'neither key nor server key' => [['--alg' => 'ES256', '--typ' => 'JWT', 'claims' => '{}']];
+        yield 'key and server key' => [['--key' => self::KEY_FILE, '--server-key' => true, '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
+        yield 'server key without an algorithm' => [['--server-key' => true, '--typ' => 'JWT', 'claims' => '{}']];
+        yield 'server key with an empty algorithm' => [['--server-key' => true, '--alg' => '', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'no key' => [['--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
         yield 'no claims' => [['--key' => self::KEY_FILE, '--alg' => 'HS256', '--typ' => 'JWT']];
         yield 'empty key' => [['--key' => '', '--alg' => 'HS256', '--typ' => 'JWT', 'claims' => '{}']];
@@ -110,7 +156,7 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
     }
 
     /**
-     * @param array<string, string|null> $input
+     * @param array<string, string|bool|null> $input
      */
     #[Test]
     #[DataProvider('invalidUsages')]
@@ -209,7 +255,22 @@ final class SignJwtConsoleCommandTest extends KernelTestCase
     }
 
     /**
-     * @template T of string|null
+     * Creates a server key of the algorithm, and activates it before its announcement delay.
+     *
+     * @return string the kid of the key
+     */
+    private static function activeKey(Application $application, string $algorithm): string
+    {
+        $generation = new CommandTester($application->find('app:keys:generate'));
+        $generation->execute(['algorithm' => $algorithm]);
+        $kid = explode(' ', $generation->getDisplay())[0];
+        (new CommandTester($application->find('app:keys:activate')))->execute(['--force' => true, 'kid' => $kid]);
+
+        return $kid;
+    }
+
+    /**
+     * @template T of string|bool|null
      *
      * @param array<string, T> $input
      *

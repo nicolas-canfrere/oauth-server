@@ -18,6 +18,7 @@ return App::config([
             ],
             'tags' => [
                 ['name' => 'Health', 'description' => 'Health probes.'],
+                ['name' => 'Keys', 'description' => 'Public keys of the server.'],
             ],
         ],
         'areas' => [

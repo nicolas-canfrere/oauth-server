@@ -42,9 +42,47 @@ final class TokenForge
         return $signingInput . '.' . RfcVectors::b64($signature);
     }
 
+    /**
+     * Signs the header and the payload with ECDSA P-256 SHA-256 and the private EC key of the vector, then writes the
+     * signature as R and S on 32 bytes each (RFC 7518, section 3.4), not as the DER sequence OpenSSL returns.
+     */
+    public static function es256(string $vector, string $headerJson, string $payload): string
+    {
+        $key = openssl_pkey_new(['ec' => [
+            'curve_name' => 'prime256v1',
+            'x' => RfcVectors::bytes($vector, 'x'),
+            'y' => RfcVectors::bytes($vector, 'y'),
+            'd' => RfcVectors::bytes($vector, 'd'),
+        ]]) ?: throw new \UnexpectedValueException(\sprintf('OpenSSL refuses the EC key of the vector "%s".', $vector));
+
+        $signingInput = RfcVectors::b64($headerJson) . '.' . RfcVectors::b64($payload);
+        if (!openssl_sign($signingInput, $signature, $key, \OPENSSL_ALGO_SHA256) || !\is_string($signature)) {
+            throw new \UnexpectedValueException(\sprintf('OpenSSL cannot sign with the EC key of the vector "%s".', $vector));
+        }
+
+        return $signingInput . '.' . RfcVectors::b64(self::rawEcdsaSignature($signature));
+    }
+
     public static function fromParts(string $headerPart, string $payloadPart, string $signaturePart): string
     {
         return $headerPart . '.' . $payloadPart . '.' . $signaturePart;
+    }
+
+    /**
+     * Reads the DER sequence of two integers that OpenSSL returns for a P-256 signature: it is shorter than 128 bytes,
+     * so each length fits in one byte. Each integer loses its sign byte and is padded on the left to 32 bytes.
+     */
+    private static function rawEcdsaSignature(string $der): string
+    {
+        $raw = '';
+        $offset = 2;
+        for ($integer = 0; $integer < 2; ++$integer) {
+            $length = \ord($der[$offset + 1]);
+            $raw .= str_pad(ltrim(substr($der, $offset + 2, $length), "\x00"), 32, "\x00", \STR_PAD_LEFT);
+            $offset += 2 + $length;
+        }
+
+        return $raw;
     }
 
     private static function secret(string $vector): string
