@@ -471,6 +471,18 @@ brief, à partir de ses suppositions. Nicolas les a toutes confirmées le 18 dé
 - ADR: none
 - Supersedes: none
 
+#### DEC-25 — `Client` ne contrôle pas l'accord entre la méthode et l'empreinte
+- Choice: `Client::register` reçoit la méthode et l'empreinte, et les garde telles quelles. Le handler, son seul
+  appelant, tire un secret si, et seulement si, la méthode en demande un ; la contrainte
+  `client_secret_hash_presence_check` (CON-05) refuse une ligne incohérente. Ajoutée le 18 décembre 2026 après une
+  revue d'architecture, à confirmer par Nicolas.
+- Rejected alternatives: déduire la méthode de l'empreinte, qui interdirait de diviser `client_secret` (DEC-11) ; une
+  garde dans `Client::register`.
+- Reason: aucun comportement attendu n'atteint cette garde, et le constructeur public, dont l'adaptateur se sert, ne
+  contrôle pas non plus cette paire.
+- ADR: none
+- Supersedes: none
+
 ## 5. Contracts
 
 ### 5.1 Synchronous APIs

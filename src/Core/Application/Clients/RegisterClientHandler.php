@@ -25,10 +25,11 @@ final readonly class RegisterClientHandler
     {
         try {
             $authenticationMethod = AuthenticationMethod::named($command->authenticationMethod);
-            $secret = $authenticationMethod === AuthenticationMethod::ClientSecret ? ClientSecret::generate() : null;
+            $secret = $authenticationMethod->usesSecret() ? ClientSecret::generate() : null;
             $client = Client::register(
                 ClientId::generate(),
                 $command->name,
+                $authenticationMethod,
                 $secret === null ? null : ClientSecret::hash($secret),
                 $this->clock->now()->getTimestamp(),
             );

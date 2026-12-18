@@ -890,7 +890,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T10 — La méthode d'authentification dit si un client a un secret
 
-- Status: todo
+- Status: done
 - Implements: section 6 de la spec (« Il garde la méthode choisie à l'enregistrement, sans la déduire de l'empreinte », « Elle dit si un client qui s'en sert a un secret »), DEC-07, DEC-11. Tâche ajoutée le 18 décembre 2026 après une revue d'architecture, avec l'accord de Nicolas : T03 faisait redéduire la méthode de l'empreinte par `Client::register`, et T06 écrivait la valeur `client_secret` dans une requête. Diviser cette valeur en deux, comme DEC-11 le prévoit, aurait demandé de changer les deux. Pour ces deux points, T10 remplace ce que disent T03 et T06.
 - Files: modify `src/Core/Domain/Clients/AuthenticationMethod.php`, `src/Core/Domain/Clients/Client.php`, `src/Core/Application/Clients/RegisterClientHandler.php`, `src/Infrastructure/Persistence/DbalClientStore.php`
 - Read first:
@@ -901,7 +901,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 - Steps:
   1. Run `make test R=tests/Core/Application/Clients/RegisterClientHandlerTest.php` et `make test R=tests/Infrastructure/Persistence/DbalClientStoreTest.php`. Expected: pass.
   2. `AuthenticationMethod` : ajouter `public function usesSecret(): bool`, qui rend `$this === self::ClientSecret`.
-  3. `Client::register` : recevoir la méthode, `register(string $clientId, string $name, AuthenticationMethod $authenticationMethod, ?string $secretHash, int $now): self`, et la garder telle quelle. La déduction depuis `$secretHash` disparaît. Aucune garde nouvelle : la cohérence entre la méthode et l'empreinte est tenue par le handler et par la contrainte du CON-05.
+  3. `Client::register` : recevoir la méthode, `register(string $clientId, string $name, AuthenticationMethod $authenticationMethod, ?string $secretHash, int $now): self`, et la garder telle quelle. La déduction depuis `$secretHash` disparaît. Aucune garde nouvelle : la cohérence entre la méthode et l'empreinte est tenue par le handler et par la contrainte du CON-05 (DEC-25).
   4. `RegisterClientHandler` : tirer un secret si `$authenticationMethod->usesSecret()`, et passer la méthode à `Client::register`.
   5. `DbalClientStore::replaceSecretHash` : la condition `authentication_method = 'client_secret'` devient `secret_hash IS NOT NULL`, comme dans le double. La contrainte `client_secret_hash_presence_check` rend les deux équivalentes.
   6. `ClientSecret::verify` et `InMemoryClientStore` ne changent pas : ils lisent déjà l'empreinte absente.

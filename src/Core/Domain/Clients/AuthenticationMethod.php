@@ -12,6 +12,11 @@ enum AuthenticationMethod: string
     case ClientSecret = 'client_secret';
     case None = 'none';
 
+    public function usesSecret(): bool
+    {
+        return $this === self::ClientSecret;
+    }
+
     public static function named(string $name): self
     {
         return self::tryFrom($name) ?? throw new RefusalException(

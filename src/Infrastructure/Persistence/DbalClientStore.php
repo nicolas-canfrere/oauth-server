@@ -67,7 +67,7 @@ final readonly class DbalClientStore implements ClientStoreInterface
     {
         return $this->change(
             $clientId,
-            "UPDATE client SET secret_hash = ? WHERE client_id = ? AND authentication_method = 'client_secret'",
+            'UPDATE client SET secret_hash = ? WHERE client_id = ? AND secret_hash IS NOT NULL',
             [$secretHash, $clientId],
         );
     }

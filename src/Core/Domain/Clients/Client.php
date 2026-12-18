@@ -18,7 +18,7 @@ final readonly class Client
         public ?int $disabledAt,
     ) {}
 
-    public static function register(string $clientId, string $name, ?string $secretHash, int $now): self
+    public static function register(string $clientId, string $name, AuthenticationMethod $authenticationMethod, ?string $secretHash, int $now): self
     {
         if (preg_match('/\A[^\p{Cc}\p{Zl}\p{Zp}]{1,255}\z/u', $name) !== 1) {
             throw new RefusalException(
@@ -26,8 +26,6 @@ final readonly class Client
                 'The client name is not 1 to 255 characters without control character or line separator.',
             );
         }
-
-        $authenticationMethod = $secretHash === null ? AuthenticationMethod::None : AuthenticationMethod::ClientSecret;
 
         return new self($clientId, $name, $authenticationMethod, $secretHash, $now, null);
     }
