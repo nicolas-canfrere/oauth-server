@@ -70,12 +70,6 @@ final class VerifyJwtConsoleCommand extends Command
         return $query instanceof VerifyJwtQuery ? ($this->handler)($query) : ($this->keySetHandler)($query);
     }
 
-    /**
-     * @return VerifyJwtQuery|VerifyJwtWithKeySetQuery|null the query with the JWK of `--key`, or with the JWK Set of
-     *                                                      `--jwks`; null when an input is missing, the leeway is not
-     *                                                      an integer, or an expectation and its dispensation are both
-     *                                                      given or both missing
-     */
     private static function query(InputInterface $input): VerifyJwtQuery|VerifyJwtWithKeySetQuery|null
     {
         $type = ConsoleProtocol::option($input, 'typ');
@@ -93,9 +87,6 @@ final class VerifyJwtConsoleCommand extends Command
             : self::keySetQuery($input, $keySetPath, $token, $type, $leeway);
     }
 
-    /**
-     * @return VerifyJwtQuery|null the query, or null when the key file is not given or cannot be read
-     */
     private static function keyQuery(InputInterface $input, string $token, string $type, int $leeway): ?VerifyJwtQuery
     {
         $jwk = ConsoleProtocol::fileContent(ConsoleProtocol::option($input, 'key'));
@@ -115,10 +106,6 @@ final class VerifyJwtConsoleCommand extends Command
         );
     }
 
-    /**
-     * @return VerifyJwtWithKeySetQuery|null the query, or null when the key set file cannot be read, or when `--key`
-     *                                       or `--alg` is given too
-     */
     private static function keySetQuery(InputInterface $input, string $keySetPath, string $token, string $type, int $leeway): ?VerifyJwtWithKeySetQuery
     {
         $jwkSet = ConsoleProtocol::fileContent($keySetPath);
@@ -147,9 +134,6 @@ final class VerifyJwtConsoleCommand extends Command
         return $input->getOption('no-exp') !== true;
     }
 
-    /**
-     * @return int|false the leeway given, the default one when none is given, or false when it is not an integer
-     */
     private static function leeway(?string $leeway): int|false
     {
         return $leeway === null ? VerifyJwtQuery::DEFAULT_LEEWAY : filter_var($leeway, \FILTER_VALIDATE_INT);

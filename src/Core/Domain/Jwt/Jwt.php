@@ -67,9 +67,6 @@ final class Jwt
         return \sprintf('{"alg":"%s","typ":"%s"%s}', $key->algorithm()->value, $type, $kidMember);
     }
 
-    /**
-     * @param JsonObject $claims well typed: `exp` and `nbf`, when present, are numbers
-     */
     private static function checkTheValidityPeriod(JsonObject $claims, Expectations $expectations, int $now): void
     {
         /** @var int|float|null $expiration */

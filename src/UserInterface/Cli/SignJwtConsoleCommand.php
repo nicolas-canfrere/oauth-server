@@ -62,11 +62,6 @@ final class SignJwtConsoleCommand extends Command
         return $command instanceof SignJwtCommand ? ($this->handler)($command) : ($this->serverKeyHandler)($command);
     }
 
-    /**
-     * @return SignJwtCommand|SignJwtWithServerKeyCommand|null the command with the JWK of `--key`, or with the
-     *                                                         algorithm of `--server-key`; null when an input is
-     *                                                         missing
-     */
     private static function command(InputInterface $input): SignJwtCommand|SignJwtWithServerKeyCommand|null
     {
         $type = ConsoleProtocol::option($input, 'typ');
@@ -80,9 +75,6 @@ final class SignJwtConsoleCommand extends Command
             : self::keyCommand($input, $type, $claims);
     }
 
-    /**
-     * @return SignJwtCommand|null the command, or null when the key file is not given or cannot be read
-     */
     private static function keyCommand(InputInterface $input, string $type, string $claims): ?SignJwtCommand
     {
         $jwk = ConsoleProtocol::fileContent(ConsoleProtocol::option($input, 'key'));
@@ -90,10 +82,6 @@ final class SignJwtConsoleCommand extends Command
         return $jwk === null ? null : new SignJwtCommand($jwk, ConsoleProtocol::option($input, 'alg'), $type, $claims);
     }
 
-    /**
-     * @return SignJwtWithServerKeyCommand|null the command, or null when `--alg` is missing or empty, or when `--key`
-     *                                          is given too
-     */
     private static function serverKeyCommand(InputInterface $input, string $type, string $claims): ?SignJwtWithServerKeyCommand
     {
         $algorithm = ConsoleProtocol::option($input, 'alg') ?? '';

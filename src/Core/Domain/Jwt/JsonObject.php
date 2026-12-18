@@ -14,9 +14,6 @@ final readonly class JsonObject
         private array $members,
     ) {}
 
-    /**
-     * @return self|null null when the text is not a JSON object in UTF-8
-     */
     public static function fromJson(string $json): ?self
     {
         $decoded = json_decode($json);

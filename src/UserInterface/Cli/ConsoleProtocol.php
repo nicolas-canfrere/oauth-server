@@ -26,9 +26,6 @@ final class ConsoleProtocol
         return self::refuse($output, self::INVALID_USAGE, $message);
     }
 
-    /**
-     * @return string|null the value of the option, null when it is absent or given without a value
-     */
     public static function option(InputInterface $input, string $name): ?string
     {
         $value = $input->getOption($name);
@@ -36,9 +33,6 @@ final class ConsoleProtocol
         return \is_string($value) ? $value : null;
     }
 
-    /**
-     * @return string|null the value of the argument, null when it is absent or empty
-     */
     public static function filledArgument(InputInterface $input, string $name): ?string
     {
         $value = $input->getArgument($name);
@@ -46,9 +40,6 @@ final class ConsoleProtocol
         return \is_string($value) && $value !== '' ? $value : null;
     }
 
-    /**
-     * @return string|null the content of the file, or null when it cannot be read
-     */
     public static function fileContent(?string $path): ?string
     {
         // `is_file` first: `file_get_contents('')` throws a `ValueError`.

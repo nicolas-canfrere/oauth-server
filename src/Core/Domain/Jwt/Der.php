@@ -20,10 +20,6 @@ final class Der
         return self::fixedLength(substr($der, 4, $rLength)) . self::fixedLength(substr($der, 6 + $rLength));
     }
 
-    /**
-     * @return string|null the DER signature, or null when the input is not R then S, 64 bytes. A longer input is
-     *                     refused, not truncated: its S would lose a leading zero byte below, and could then verify
-     */
     public static function rawToEcdsaSignature(string $raw): ?string
     {
         if (\strlen($raw) !== 2 * self::P256_INTEGER_LENGTH) {
@@ -36,10 +32,6 @@ final class Der
         return self::element("\x30", self::integer($r) . self::integer($s));
     }
 
-    /**
-     * @param string $modulus  the big-endian bytes of `n`
-     * @param string $exponent the big-endian bytes of `e`
-     */
     public static function rsaSubjectPublicKeyInfo(string $modulus, string $exponent): string
     {
         $publicKey = self::element("\x30", self::integer($modulus) . self::integer($exponent));
