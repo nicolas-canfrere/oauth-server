@@ -852,7 +852,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T08 — L'en-tête HTTP Basic
 
-- Status: todo
+- Status: done
 - Implements: CON-01 (cas 4 à 7, et le `401` du cas 11), CON-02 (la lecture de l'en-tête `Authorization`, le champ « en-tête `Authorization` présent »), INV-06 et INV-08 (avec un en-tête Basic), INV-10, INV-11, INV-12 (un en-tête Basic illisible), INV-16 (par Basic), INV-18 (par Basic), INV-19 (`401` avec un en-tête), SC-02, SC-05, SC-14 (la ligne de l'en-tête), SC-15, SC-16, SC-18, SC-19, SC-20, SC-33, DEC-01, DEC-02, DEC-05, DEC-18, DEC-19, DEC-21
 - Files: modify `src/UserInterface/Http/TokenRequest.php`, `src/UserInterface/Http/TokenRequestResolver.php`,
   `src/UserInterface/Http/IssueTokenController.php`, `tests/UserInterface/Http/IssueTokenControllerTest.php`,

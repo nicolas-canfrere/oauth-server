@@ -10,5 +10,6 @@ final readonly class TokenRequest
         public string $grantType,
         public string $clientId,
         #[\SensitiveParameter] public ?string $clientSecret,
+        public bool $hasAuthorizationHeader,
     ) {}
 }

@@ -30,6 +30,9 @@ final class IssueTokenControllerTest extends WebTestCase
         2 => [400, 'invalid_request', 'A parameter is repeated.'],
         3 => [400, 'invalid_request', 'A parameter value is not valid UTF-8.'],
         4 => [401, 'invalid_client', 'The authentication scheme is not supported.'],
+        5 => [401, 'invalid_client', 'The Authorization header is malformed.'],
+        6 => [400, 'invalid_request', 'More than one client authentication is included.'],
+        7 => [400, 'invalid_request', 'The client_id parameter does not match the Authorization header.'],
         8 => [400, 'invalid_request', 'The client_secret parameter requires the client_id parameter.'],
         9 => [400, 'invalid_request', 'The grant_type parameter is missing.'],
         10 => [400, 'invalid_client', 'No client authentication is included.'],
@@ -343,17 +346,242 @@ final class IssueTokenControllerTest extends WebTestCase
     }
 
     #[Test]
-    public function it_should_refuse_the_basic_scheme_until_it_is_read(): void
+    public function it_should_refuse_the_grant_of_a_confidential_client_that_presents_its_secret_by_basic(): void
     {
         // GIVEN
         $this->start();
         ['id' => $id, 'secret' => $secret] = $this->confidential();
 
         // WHEN
-        $this->post('grant_type=a', ['HTTP_AUTHORIZATION' => 'Basic ' . base64_encode($id . ':' . $secret)]);
+        $this->post('grant_type=authorization_code', ['HTTP_AUTHORIZATION' => self::basic($id, $secret)]);
 
         // THEN
-        self::assertCase(4);
+        self::assertCase(12);
+        self::assertSame([], $this->appLogs());
+    }
+
+    #[Test]
+    public function it_should_answer_every_failed_authentication_by_basic_alike_with_a_challenge(): void
+    {
+        // GIVEN
+        $this->start();
+        $unknown = self::freshClientId();
+        ['id' => $confidential, 'secret' => $secret] = $this->confidential();
+        $other = Base64Url::encode(random_bytes(32));
+        ['id' => $disabled, 'secret' => $disabledSecret] = $this->confidential();
+        $this->runCommand('app:clients:disable', ['client_id' => $disabled]);
+        $public = $this->publicClient();
+        $rows = [
+            [$unknown, $secret],
+            [$confidential, $other],
+            [$disabled, $disabledSecret],
+            [$public, $secret],
+        ];
+
+        // WHEN
+        $responses = [];
+        foreach ($rows as [$id, $password]) {
+            $this->post('grant_type=a', ['HTTP_AUTHORIZATION' => self::basic($id, $password)]);
+            $responses[] = $this->client->getResponse();
+        }
+
+        // THEN
+        $headers = null;
+        foreach ($responses as $response) {
+            self::assertOAuthErrorResponse($response, 401, 'invalid_client', 'Client authentication failed.');
+            $responseHeaders = $response->headers->all();
+            unset($responseHeaders['date']);
+            $headers ??= $responseHeaders;
+            self::assertSame($headers, $responseHeaders);
+        }
+    }
+
+    #[Test]
+    public function it_should_decode_the_form_encoding_example_of_the_draft_in_the_basic_header(): void
+    {
+        // GIVEN
+        $this->start();
+        $id = self::freshClientId();
+        (new DbalClientStore(self::getContainer()->get(Connection::class)))->add(new Client(
+            $id,
+            'Annex B',
+            AuthenticationMethod::ClientSecret,
+            hash('sha256', "\x20\x25\x26\x2B\xC2\xA3\xE2\x82\xAC"),
+            self::T0,
+            null,
+        ));
+
+        // WHEN
+        $this->post('grant_type=a', ['HTTP_AUTHORIZATION' => 'Basic ' . base64_encode($id . ':+%25%26%2B%C2%A3%E2%82%AC')]);
+
+        // THEN
+        self::assertCase(12);
+    }
+
+    /**
+     * @return iterable<string, array{string|\Closure(string): string}>
+     */
+    public static function unreadableBasicHeaders(): iterable
+    {
+        yield 'not base64' => ['Basic %%%'];
+        yield 'no colon' => ['Basic ' . base64_encode('abcdef')];
+        yield 'empty identifier' => ['Basic ' . base64_encode(':def')];
+        yield 'empty password' => ['Basic ' . base64_encode('abc:')];
+        yield 'empty password of a public client' => [static fn(string $public): string => 'Basic ' . base64_encode($public . ':')];
+        yield 'no value' => ['Basic'];
+        yield 'two headers glued' => ['Basic YWJjOmRlZg==, Basic eHl6OnV2dw=='];
+        yield 'password not utf-8' => ['Basic ' . base64_encode('abc:%FF')];
+        yield 'identifier not utf-8' => ['Basic ' . base64_encode('%FF:def')];
+    }
+
+    /**
+     * @param string|\Closure(string): string $header
+     */
+    #[Test]
+    #[DataProvider('unreadableBasicHeaders')]
+    public function it_should_refuse_a_basic_header_that_it_cannot_read(string|\Closure $header): void
+    {
+        // GIVEN
+        $this->start();
+        $public = $this->publicClient();
+        $authorization = $header instanceof \Closure ? $header($public) : $header;
+
+        // WHEN
+        $this->post('grant_type=a', ['HTTP_AUTHORIZATION' => $authorization]);
+
+        // THEN
+        self::assertCase(5);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, int}>
+     */
+    public static function doubleOrIncompletePresentations(): iterable
+    {
+        yield 'a secret in the body' => ['basic', 'grant_type=a&client_secret={s}', 6];
+        yield 'another client_id in the body' => ['basic', 'grant_type=a&client_id={P}', 7];
+        yield 'the same client_id after decoding' => ['plus', 'grant_type=a&client_id=a%20b', 0];
+        yield 'a secret without a header' => ['none', 'grant_type=a&client_secret={s}', 8];
+    }
+
+    #[Test]
+    #[DataProvider('doubleOrIncompletePresentations')]
+    public function it_should_refuse_a_double_or_incomplete_presentation(string $header, string $body, int $case): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+        $public = $this->publicClient();
+        $server = match ($header) {
+            'basic' => ['HTTP_AUTHORIZATION' => self::basic($id, $secret)],
+            'plus' => ['HTTP_AUTHORIZATION' => 'Basic ' . base64_encode('a+b:' . $secret)],
+            default => [],
+        };
+
+        // WHEN
+        $this->post(strtr($body, ['{s}' => $secret, '{P}' => $public]), $server);
+
+        // THEN
+        if ($case === 0) {
+            self::assertOAuthErrorResponse($this->client->getResponse(), 401, 'invalid_client', 'Client authentication failed.');
+        } else {
+            self::assertCase($case);
+        }
+    }
+
+    #[Test]
+    public function it_should_accept_the_same_client_id_in_the_basic_header_and_in_the_body(): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+
+        // WHEN
+        $this->post('grant_type=a&client_id=' . $id, ['HTTP_AUTHORIZATION' => self::basic($id, $secret)]);
+
+        // THEN
+        self::assertCase(12);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function bodiesWithAParameterWithoutAValue(): iterable
+    {
+        yield 'client_secret' => ['grant_type=a&client_secret='];
+        yield 'client_id' => ['grant_type=a&client_id='];
+    }
+
+    #[Test]
+    #[DataProvider('bodiesWithAParameterWithoutAValue')]
+    public function it_should_treat_a_body_parameter_without_a_value_as_absent_with_a_basic_header(string $body): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+
+        // WHEN
+        $this->post($body, ['HTTP_AUTHORIZATION' => self::basic($id, $secret)]);
+
+        // THEN
+        self::assertCase(12);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function bodiesWithoutGrantTypeWithABasicHeader(): iterable
+    {
+        yield 'empty body' => [''];
+        yield 'client_id only' => ['client_id={C}'];
+    }
+
+    #[Test]
+    #[DataProvider('bodiesWithoutGrantTypeWithABasicHeader')]
+    public function it_should_require_a_grant_type_with_a_basic_header(string $body): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+
+        // WHEN
+        $this->post(strtr($body, ['{C}' => $id]), ['HTTP_AUTHORIZATION' => self::basic($id, $secret)]);
+
+        // THEN
+        self::assertCase(9);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string, int}>
+     */
+    public static function twoDefects(): iterable
+    {
+        yield 'another scheme and no grant_type' => ['Bearer xyz', 'application/x-www-form-urlencoded', 'client_id={C}&client_secret={s}', 4];
+        yield 'unreadable header and a secret in the body' => ['Basic %%%', 'application/x-www-form-urlencoded', 'grant_type=a&client_secret={s}', 5];
+        yield 'another scheme and another content type' => ['Bearer xyz', 'application/json', 'grant_type=a&client_id={C}&client_secret={s}', 1];
+        yield 'basic header and a secret without grant_type' => ['basic', 'application/x-www-form-urlencoded', 'client_secret={s}', 6];
+        yield 'no header and a secret without client_id' => ['', 'application/x-www-form-urlencoded', 'client_secret={s}', 8];
+    }
+
+    #[Test]
+    #[DataProvider('twoDefects')]
+    public function it_should_answer_by_the_first_case_that_applies(string $header, string $contentType, string $body, int $case): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+        $server = ['CONTENT_TYPE' => $contentType];
+        if ($header === 'basic') {
+            $server['HTTP_AUTHORIZATION'] = self::basic($id, $secret);
+        } elseif ($header !== '') {
+            $server['HTTP_AUTHORIZATION'] = $header;
+        }
+
+        // WHEN
+        $this->post(strtr($body, ['{C}' => $id, '{s}' => $secret]), $server);
+
+        // THEN
+        self::assertCase($case);
     }
 
     /**
@@ -595,6 +823,11 @@ final class IssueTokenControllerTest extends WebTestCase
         self::assertSame(1, preg_match('/^' . $label . ' (\S+)$/m', $tester->getDisplay(), $matches));
 
         return $matches[1];
+    }
+
+    private static function basic(string $clientId, string $clientSecret): string
+    {
+        return 'Basic ' . base64_encode($clientId . ':' . $clientSecret);
     }
 
     private static function freshClientId(): string

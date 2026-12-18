@@ -7,6 +7,7 @@ namespace App\Tests\UserInterface\Http;
 use App\UserInterface\Http\OAuthErrorException;
 use App\UserInterface\Http\TokenRequest;
 use App\UserInterface\Http\TokenRequestResolver;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\HttpFoundation\Request;
@@ -28,6 +29,69 @@ final class TokenRequestResolverTest extends TestCase
         self::assertSame('a=b=c', $read[0]->grantType);
         self::assertSame('x y', $read[0]->clientId);
         self::assertSame('p+q', $read[0]->clientSecret);
+        self::assertFalse($read[0]->hasAuthorizationHeader);
+    }
+
+    #[Test]
+    public function it_should_read_the_basic_example_of_the_draft(): void
+    {
+        // GIVEN
+        $request = Request::create(
+            '/token',
+            'POST',
+            server: ['HTTP_AUTHORIZATION' => 'Basic czZCaGRSa3F0Mzo3RmpmcDBaQnIxS3REUmJuZlZkbUl3'],
+            content: 'grant_type=refresh_token&refresh_token=tGzv3JOkF0XG5Qx2TlKWIA',
+        );
+
+        // WHEN
+        $read = self::read($request);
+
+        // THEN
+        self::assertCount(1, $read);
+        self::assertSame('s6BhdRkqt3', $read[0]->clientId);
+        self::assertSame('7Fjfp0ZBr1KtDRbnfVdmIw', $read[0]->clientSecret);
+        self::assertSame('refresh_token', $read[0]->grantType);
+        self::assertTrue($read[0]->hasAuthorizationHeader);
+    }
+
+    /**
+     * @return iterable<string, array{string, string, string}>
+     */
+    public static function variantsOfTheBasicHeader(): iterable
+    {
+        yield 'scheme in lower case' => ['basic ' . base64_encode('abc:def'), 'abc', 'def'];
+        yield 'several spaces after the scheme' => ['BASIC   ' . base64_encode('abc:def'), 'abc', 'def'];
+        yield 'colon in the password' => ['Basic ' . base64_encode('a:b:c'), 'a', 'b:c'];
+        yield 'form encoding' => ['Basic ' . base64_encode('a%3Ab:p+q'), 'a:b', 'p q'];
+    }
+
+    #[Test]
+    #[DataProvider('variantsOfTheBasicHeader')]
+    public function it_should_read_the_variants_of_the_basic_header(string $header, string $clientId, string $clientSecret): void
+    {
+        // GIVEN
+        $request = Request::create('/token', 'POST', server: ['HTTP_AUTHORIZATION' => $header], content: 'grant_type=a');
+
+        // WHEN
+        $read = self::read($request);
+
+        // THEN
+        self::assertCount(1, $read);
+        self::assertSame($clientId, $read[0]->clientId);
+        self::assertSame($clientSecret, $read[0]->clientSecret);
+    }
+
+    #[Test]
+    public function it_should_tell_that_the_request_carries_no_authorization_header(): void
+    {
+        // GIVEN
+        $request = Request::create('/token', 'POST', content: 'grant_type=a&client_id=x');
+
+        // WHEN
+        $read = self::read($request);
+
+        // THEN
+        self::assertFalse($read[0]->hasAuthorizationHeader);
     }
 
     #[Test]

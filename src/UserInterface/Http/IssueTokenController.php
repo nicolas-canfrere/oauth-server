@@ -82,7 +82,7 @@ final readonly class IssueTokenController
         try {
             ($this->handler)(new AuthenticateClientCommand($tokenRequest->clientId, $tokenRequest->clientSecret, $request->getClientIp() ?? ''));
         } catch (ClientRefusedException) {
-            throw OAuthErrorException::invalidClient('Client authentication failed.', false);
+            throw OAuthErrorException::invalidClient('Client authentication failed.', $tokenRequest->hasAuthorizationHeader);
         }
 
         throw OAuthErrorException::unsupportedGrantType();
