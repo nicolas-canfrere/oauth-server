@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Core\Domain\Clients;
+
+use App\Core\Domain\Clients\AuthenticationMethod;
+use App\Core\Domain\Clients\Client;
+use App\Core\Domain\Clients\ClientStoreInterface;
+use App\Core\Domain\Jwt\Base64Url;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\Test;
+use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
+
+/**
+ * The behaviour of the client store port, which its in-memory double and its PostgreSQL adapter share.
+ */
+abstract class AbstractClientStoreTestCase extends KernelTestCase
+{
+    // 2026-12-18T09:30:00Z.
+    private const int T0 = 1797586200;
+
+    /**
+     * @return iterable<string, array{AuthenticationMethod, ?int}>
+     */
+    public static function methodsAndStates(): iterable
+    {
+        yield 'confidential and active' => [AuthenticationMethod::ClientSecret, null];
+        yield 'confidential and disabled' => [AuthenticationMethod::ClientSecret, self::T0 + 60];
+        yield 'public and active' => [AuthenticationMethod::None, null];
+        yield 'public and disabled' => [AuthenticationMethod::None, self::T0 + 60];
+    }
+
+    /**
+     * @return iterable<string, array{\Closure(string): string}>
+     */
+    public static function stringsThatAreNotAClientId(): iterable
+    {
+        yield 'the empty string' => [static fn(string $clientId): string => ''];
+        yield 'a very long string' => [static fn(string $clientId): string => str_repeat('a', 10_000)];
+        yield 'a known client id followed by a padding character' => [static fn(string $clientId): string => $clientId . '='];
+        yield 'bytes that are not UTF-8' => [static fn(string $clientId): string => "\xFF"];
+    }
+
+    #[Test]
+    #[DataProvider('methodsAndStates')]
+    public function it_should_return_a_client_that_was_added(AuthenticationMethod $authenticationMethod, ?int $disabledAt): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client($authenticationMethod, $disabledAt);
+        $store->add($client);
+
+        // WHEN
+        $found = $store->find($client->clientId);
+
+        // THEN
+        self::assertInstanceOf(Client::class, $found);
+        self::assertSame((array) $client, (array) $found);
+    }
+
+    #[Test]
+    public function it_should_return_nothing_for_an_unknown_client_id(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $store->add(self::client(AuthenticationMethod::ClientSecret, null));
+
+        // WHEN
+        $found = $store->find(self::freshClientId());
+
+        // THEN
+        self::assertNull($found);
+    }
+
+    /**
+     * @param \Closure(string): string $malformed
+     */
+    #[Test]
+    #[DataProvider('stringsThatAreNotAClientId')]
+    public function it_should_return_nothing_for_a_string_that_is_not_a_client_id(\Closure $malformed): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+
+        // WHEN
+        $found = $store->find($malformed($client->clientId));
+
+        // THEN
+        self::assertNull($found);
+    }
+
+    abstract protected function createStore(): ClientStoreInterface;
+
+    private static function client(AuthenticationMethod $authenticationMethod, ?int $disabledAt): Client
+    {
+        return new Client(
+            self::freshClientId(),
+            'Facturation é€ – API',
+            $authenticationMethod,
+            $authenticationMethod === AuthenticationMethod::ClientSecret ? hash('sha256', random_bytes(32)) : null,
+            self::T0,
+            $disabledAt,
+        );
+    }
+
+    private static function freshClientId(): string
+    {
+        return Base64Url::encode(random_bytes(16));
+    }
+}

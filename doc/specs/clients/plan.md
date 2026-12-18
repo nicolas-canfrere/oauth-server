@@ -272,7 +272,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T02 — Le stockage des clients : ajouter et relire
 
-- Status: todo
+- Status: done
 - Implements: CON-08 (les champs d'un client, `add`, `find`), INV-33, INV-37 (à la lecture), SC-12 (premier scénario : « un client ajouté se relit », « un client_id inconnu », et les quatre chaînes mal formées à la lecture), DEC-20
 - Files: create `src/Core/Domain/Clients/AuthenticationMethod.php`, `src/Core/Domain/Clients/Client.php`,
   `src/Core/Domain/Clients/ClientId.php`, `src/Core/Domain/Clients/ClientStoreInterface.php`,
