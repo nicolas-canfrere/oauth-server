@@ -15,7 +15,6 @@ use Symfony\Component\Console\Tester\CommandTester;
 
 final class ClientConsoleCommandsTest extends KernelTestCase
 {
-    // Stand, in the input of a data provider, for the client_id of a client that the test creates.
     private const string ACTIVE_CLIENT = '<active>';
     private const string DISABLED_CLIENT = '<disabled>';
     private const string PUBLIC_CLIENT = '<public>';
@@ -161,9 +160,6 @@ final class ClientConsoleCommandsTest extends KernelTestCase
         return $tester;
     }
 
-    /**
-     * The client_id that `app:clients:register` wrote, in the line `client_id <client_id>`.
-     */
     private static function clientIdOf(CommandTester $registration): string
     {
         self::assertSame(1, preg_match('/\Aclient_id (\S+)\n/', $registration->getDisplay(), $matches));

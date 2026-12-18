@@ -14,7 +14,6 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 final class ClientTableTest extends KernelTestCase
 {
-    // SQLSTATE of a row that a CHECK constraint refuses.
     private const string CHECK_VIOLATION = '23514';
 
     #[Test]
@@ -139,9 +138,6 @@ final class ClientTableTest extends KernelTestCase
         );
     }
 
-    /**
-     * Any other exception goes through: the test fails on it.
-     */
     private static function captureRefusal(callable $action): DriverException
     {
         try {

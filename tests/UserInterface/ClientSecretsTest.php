@@ -73,7 +73,6 @@ final class ClientSecretsTest extends KernelTestCase
                 $secretChange => $secondSecret,
                 default => null,
             };
-            // The output that creates a secret holds it, and nothing else of any secret.
             $written[] = $shown === null ? $command->getDisplay() : str_replace($shown, '', $command->getDisplay());
         }
         foreach ($logs->getRecords() as $record) {
@@ -96,7 +95,6 @@ final class ClientSecretsTest extends KernelTestCase
         $hashes = array_column($rows, 'secret_hash', 'client_id');
         self::assertSame(hash('sha256', $secondSecret), $hashes[$confidentialId]);
         self::assertNull($hashes[$publicId]);
-        // Two registrations, one change of secret, one disabling, one enabling.
         self::assertCount(5, array_filter(
             $logs->getRecords(),
             static fn(LogRecord $record): bool => $record->channel === 'app',
@@ -114,9 +112,6 @@ final class ClientSecretsTest extends KernelTestCase
         return $tester;
     }
 
-    /**
-     * The value that a command wrote in its line `<label> <value>`.
-     */
     private static function valueOf(string $label, CommandTester $tester): string
     {
         self::assertSame(1, preg_match('/^' . $label . ' (\S+)$/m', $tester->getDisplay(), $matches));

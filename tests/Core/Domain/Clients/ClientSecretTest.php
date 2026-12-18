@@ -20,13 +20,9 @@ use Symfony\Component\Clock\MockClock;
 
 final class ClientSecretTest extends TestCase
 {
-    // 2026-12-18T09:30:00Z.
     private const int T0 = 1797586200;
 
     /**
-     * Each row gives the client to disable first, the presented secret, the targeted client id and the expected answer.
-     * The closures receive the registered confidential client, another one and a public client.
-     *
      * @return iterable<string, array{
      *     ?string,
      *     \Closure(RegisteredClient, RegisteredClient): string,

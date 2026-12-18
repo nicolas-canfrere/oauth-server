@@ -10,9 +10,6 @@ use App\Core\Domain\Clients\ClientId;
 use App\Core\Domain\Clients\ClientState;
 use App\Core\Domain\Clients\ClientStoreInterface;
 
-/**
- * Keeps the clients in memory, by client id. Counting them lets a test check that nothing was stored.
- */
 final class InMemoryClientStore implements ClientStoreInterface, \Countable
 {
     /** @var array<string, Client> */

@@ -13,12 +13,8 @@ use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
-/**
- * The behaviour of the client store port, which its in-memory double and its PostgreSQL adapter share.
- */
 abstract class AbstractClientStoreTestCase extends KernelTestCase
 {
-    // 2026-12-18T09:30:00Z.
     private const int T0 = 1797586200;
 
     /**
@@ -266,7 +262,6 @@ abstract class AbstractClientStoreTestCase extends KernelTestCase
         // GIVEN
         $store = $this->createStore();
         $empty = $store->all();
-        // A lower case letter comes after an upper case one byte by byte, but before it in a linguistic order.
         $prefix = substr(self::freshClientId(), 0, 21);
         $later = self::clientCreatedAt($prefix . '-', self::T0 + 1, AuthenticationMethod::ClientSecret, null);
         $lowerCase = self::clientCreatedAt($prefix . 'a', self::T0, AuthenticationMethod::None, null);

@@ -33,7 +33,6 @@ final class ChangeClientSecretHandlerTest extends TestCase
 {
     use RefusalCaptureTrait;
 
-    // 2026-12-18T09:30:00Z.
     private const int T0 = 1797586200;
 
     #[Test]
