@@ -1,3 +1,6 @@
+## Decision
+- F1 : à corriger. Garder une seule fois le commentaire sur PostgreSQL, sur la garde de `find`, et supprimer sa copie dans `change`. La garde de `change` reste. Aucun nouveau helper, aucun nouveau commentaire.
+
 ## Findings
 ### F1
 - Severity: Minor

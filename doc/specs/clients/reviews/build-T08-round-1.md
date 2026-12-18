@@ -1,3 +1,8 @@
+## Decision
+- F1 : déjà corrigé, les commentaires ont été retirés. N'en ajouter aucun, y compris celui que le plan demande pour l'instant de départ.
+- F2 : écarté, les scénarios SC-13 et SC-15 sont des séquences.
+- F3 : à corriger comme le constat le propose, dans `tests/UserInterface/ClientSecretsTest.php` seulement.
+
 ## Findings
 ### F1
 - Severity: Minor
