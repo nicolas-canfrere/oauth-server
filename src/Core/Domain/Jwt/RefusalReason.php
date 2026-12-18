@@ -40,4 +40,6 @@ enum RefusalReason: string
     case KeyNotAnnounced = 'key_not_announced';
     case AnnouncementDelayNotElapsed = 'announcement_delay_not_elapsed';
     case NoActiveKey = 'no_active_key';
+    case UnsupportedAuthenticationMethod = 'unsupported_authentication_method';
+    case InvalidClientName = 'invalid_client_name';
 }

@@ -338,7 +338,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T03 — Enregistrer un client
 
-- Status: todo
+- Status: done
 - Implements: INV-01, INV-02, INV-03, INV-04, INV-05, INV-07 (à l'enregistrement), INV-08, INV-09 (l'empreinte enregistrée), INV-32 (enregistrement et ses refus), SC-01, SC-02, SC-03, SC-04, SC-11 (les deux lignes d'enregistrement, les deux refus d'enregistrement), CON-02 (`RegisterClientHandler`, `ClientRefusedException`), CON-04 (`unsupported_authentication_method`, `invalid_client_name`, leur ordre), CON-06 (« un client est enregistré »), DEC-02, DEC-03, DEC-04, DEC-07, DEC-09, DEC-11, DEC-12, DEC-19
 - Files: create `src/Core/Domain/Clients/ClientSecret.php`,
   `src/Core/Application/Clients/ClientRefusedException.php`,
