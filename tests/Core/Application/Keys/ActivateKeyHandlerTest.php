@@ -8,6 +8,8 @@ use App\Core\Application\Keys\ActivateKeyCommand;
 use App\Core\Application\Keys\ActivateKeyHandler;
 use App\Core\Application\Keys\GenerateKeyCommand;
 use App\Core\Application\Keys\GenerateKeyHandler;
+use App\Core\Application\Keys\GetJwkSetHandler;
+use App\Core\Application\Keys\GetJwkSetQuery;
 use App\Core\Application\Keys\KeyRefusedException;
 use App\Core\Domain\Keys\KeyState;
 use App\Tests\Support\Jwt\RefusalCaptureTrait;
@@ -39,7 +41,9 @@ final class ActivateKeyHandlerTest extends TestCase
     public static function activationsBeforeTheEndOfTheDelay(): iterable
     {
         yield 'one second before a day' => [self::DAY, self::DAY - 1, '2026-12-15T09:30:00Z'];
-        yield 'one second before five seconds' => [5, 4, '2026-12-14T09:30:05Z'];
+        yield 'one second before an hour and a second' => [3601, 3600, '2026-12-14T10:30:01Z'];
+        yield 'one second before an hour, with a shorter delay' => [600, 3599, '2026-12-14T10:30:00Z'];
+        yield 'one second before an hour, with no delay' => [0, 3599, '2026-12-14T10:30:00Z'];
     }
 
     #[Test]
@@ -69,7 +73,8 @@ final class ActivateKeyHandlerTest extends TestCase
     {
         yield 'at the end of the delay' => [self::DAY, self::DAY];
         yield 'after the end of the delay' => [self::DAY, 90000];
-        yield 'no delay' => [0, 0];
+        yield 'an hour after the creation, with a shorter delay' => [600, 3600];
+        yield 'an hour after the creation, with no delay' => [0, 3600];
     }
 
     #[Test]
@@ -91,6 +96,25 @@ final class ActivateKeyHandlerTest extends TestCase
         self::assertNotNull($key);
         self::assertSame(KeyState::Active, $key->state());
         self::assertSame(self::T0 + $gap, $key->activatedAt);
+    }
+
+    #[Test]
+    public function it_should_refuse_to_activate_a_key_that_a_reader_may_not_have_after_the_delay_is_lowered(): void
+    {
+        // GIVEN
+        $keys = new InMemoryKeyStore();
+        $clock = self::clock();
+        $cachedFor = (new GetJwkSetHandler($keys, self::DAY))(new GetJwkSetQuery())->maxAge;
+        $kid = self::generate($keys, $clock, 'ES256');
+        $clock->sleep($cachedFor - 1);
+        $handler = self::handler($keys, $clock, 600);
+
+        // WHEN
+        $refusal = self::captureKeyRefusal(static fn() => $handler(new ActivateKeyCommand($kid, false)));
+
+        // THEN
+        self::assertSame('announcement_delay_not_elapsed', $refusal->reason);
+        self::assertSame(KeyState::Announced, $keys->find($kid)?->state());
     }
 
     #[Test]
@@ -283,18 +307,19 @@ final class ActivateKeyHandlerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{int, bool, Level}>
+     * @return iterable<string, array{int, int, bool, Level}>
      */
     public static function activationsOfAFirstKey(): iterable
     {
-        yield 'not forced, after the delay' => [self::DAY, false, Level::Info];
-        yield 'forced, before the end of the delay' => [1, true, Level::Warning];
-        yield 'forced, after the end of the delay' => [self::DAY, true, Level::Info];
+        yield 'not forced, after the delay' => [self::DAY, self::DAY, false, Level::Info];
+        yield 'forced, before the end of the delay' => [self::DAY, 1, true, Level::Warning];
+        yield 'forced, before an hour, with a shorter delay' => [600, 3599, true, Level::Warning];
+        yield 'forced, after the end of the delay' => [self::DAY, self::DAY, true, Level::Info];
     }
 
     #[Test]
     #[DataProvider('activationsOfAFirstKey')]
-    public function it_should_log_an_activation_as_info_or_as_warning_when_forced_early(int $gap, bool $force, Level $level): void
+    public function it_should_log_an_activation_as_info_or_as_warning_when_forced_early(int $delay, int $gap, bool $force, Level $level): void
     {
         // GIVEN
         $keys = new InMemoryKeyStore();
@@ -302,7 +327,7 @@ final class ActivateKeyHandlerTest extends TestCase
         $kid = self::generate($keys, $clock, 'RS256');
         $clock->sleep($gap);
         $logs = new TestHandler();
-        $handler = self::handler($keys, $clock, logs: $logs);
+        $handler = self::handler($keys, $clock, $delay, $logs);
 
         // WHEN
         $handler(new ActivateKeyCommand($kid, $force));

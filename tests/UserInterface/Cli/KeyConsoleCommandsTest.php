@@ -49,8 +49,10 @@ final class KeyConsoleCommandsTest extends KernelTestCase
         // WHEN
         $firstGeneration = $this->runCommand('app:keys:generate', ['algorithm' => 'RS256']);
         $kid1 = self::kidOf($firstGeneration);
+        $this->clock->modify('+1 hour');
         $firstActivation = $this->runCommand('app:keys:activate', ['kid' => $kid1]);
         $kid2 = self::kidOf($this->runCommand('app:keys:generate', ['algorithm' => 'RS256']));
+        $this->clock->modify('+1 hour');
         $secondActivation = $this->runCommand('app:keys:activate', ['kid' => $kid2]);
         $firstPrune = $this->runCommand('app:keys:prune', []);
         $secondPrune = $this->runCommand('app:keys:prune', []);

@@ -19,8 +19,6 @@ final class KeySecretsTest extends WebTestCase
 {
     private const string ENCRYPTION_SECRET = 'KEY_ENCRYPTION_SECRET';
 
-    private const string ANNOUNCEMENT_DELAY = 'KEY_ANNOUNCEMENT_DELAY';
-
     private const string RETENTION_DELAY = 'KEY_RETENTION_DELAY';
 
     // Test values, not secrets: the base64 of 32 bytes each.
@@ -57,7 +55,7 @@ final class KeySecretsTest extends WebTestCase
     public function it_should_write_no_private_member_and_no_secret_during_a_rotation(): void
     {
         // GIVEN
-        $this->start([self::ENCRYPTION_SECRET => self::SECRET, self::ANNOUNCEMENT_DELAY => '0', self::RETENTION_DELAY => '0']);
+        $this->start([self::ENCRYPTION_SECRET => self::SECRET, self::RETENTION_DELAY => '0']);
         $logs = new TestHandler();
         self::getContainer()->get('monolog.logger')->pushHandler($logs);
         $commands = [];
@@ -71,7 +69,7 @@ final class KeySecretsTest extends WebTestCase
                 $commands[] = $generated = $this->runCommand('app:keys:generate', ['algorithm' => $algorithm]);
                 $kid = self::kidOf($generated);
                 $privateValues = [...$privateValues, ...$this->privateValues($kid)];
-                $commands[] = $this->runCommand('app:keys:activate', ['kid' => $kid]);
+                $commands[] = $this->runCommand('app:keys:activate', ['--force' => true, 'kid' => $kid]);
                 $kids[] = $kid;
             }
             $commands[] = $this->runCommand('app:keys:list', []);
@@ -152,11 +150,11 @@ final class KeySecretsTest extends WebTestCase
     public function it_should_run_what_needs_no_encryption_secret_with_an_invalid_one(): void
     {
         // GIVEN
-        $this->start([self::ENCRYPTION_SECRET => self::SECRET, self::ANNOUNCEMENT_DELAY => '0', self::RETENTION_DELAY => '86400']);
+        $this->start([self::ENCRYPTION_SECRET => self::SECRET, self::RETENTION_DELAY => '86400']);
         $retiredKid = self::kidOf($this->runCommand('app:keys:generate', ['algorithm' => 'RS256']));
-        $this->runCommand('app:keys:activate', ['kid' => $retiredKid]);
+        $this->runCommand('app:keys:activate', ['--force' => true, 'kid' => $retiredKid]);
         $activeKid = self::kidOf($this->runCommand('app:keys:generate', ['algorithm' => 'RS256']));
-        $this->runCommand('app:keys:activate', ['kid' => $activeKid]);
+        $this->runCommand('app:keys:activate', ['--force' => true, 'kid' => $activeKid]);
         self::ensureKernelShutdown();
         $this->start([self::ENCRYPTION_SECRET => '!'], '+86401 seconds');
 

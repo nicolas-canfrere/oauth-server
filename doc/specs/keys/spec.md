@@ -65,7 +65,8 @@ instant courant (`doc/specs/jwt/spec.md:44`).
 | forcer | Activer une clé avant la fin du délai d'annonce, à la demande explicite de l'opérateur | `--force` (CON-01) ; new |
 | supprimer | Effacer une clé du serveur de la table : par son `kid` (`app:keys:remove`), ou en purgeant. Rien d'autre ne sort une clé du JWK Set publié. Une clé supprimée n'a plus d'état | new |
 | purger | Supprimer toutes les clés retirées dont le délai de rétention est écoulé | `app:keys:prune` ; new |
-| délai d'annonce | Nombre de secondes entre la création d'une clé et le premier instant où elle peut être activée sans forcer | `KEY_ANNOUNCEMENT_DELAY` (CON-12) ; new |
+| délai d'annonce | Nombre de secondes réglé par l'opérateur pour laisser aux lecteurs le temps de charger une clé créée | `KEY_ANNOUNCEMENT_DELAY` (CON-12) ; new |
+| fin du délai d'annonce | Premier instant où une clé peut être activée sans forcer : son instant de création plus le plus grand de 3 600 secondes et du délai d'annonce (INV-23, DEC-29) | new |
 | délai de rétention | Nombre de secondes entre le retrait d'une clé et le premier instant où elle peut être purgée | `KEY_RETENTION_DELAY` (CON-12) ; new |
 | JWK Set publié | Le JWK Set écrit à partir de toutes les clés du serveur, servi par la route du CON-06 | new |
 | secret de chiffrement | Les 32 octets sous lesquels les JWK privées générées sont scellées | `KEY_ENCRYPTION_SECRET` (CON-12) ; new |
@@ -129,7 +130,7 @@ Chaque règle cite entre crochets les exigences des standards qu'elle applique. 
 | Id | Rule | Verified by |
 |---|---|---|
 | INV-22 | Une clé créée MUST être enregistrée à l'état annoncée, avec l'instant courant pour instant de création | SC-16 |
-| INV-23 | Activer une clé annoncée MUST être refusé avec `announcement_delay_not_elapsed` tant que l'instant courant est strictement inférieur à l'instant de création plus le délai d'annonce, sauf si l'opérateur force. Le message du refus MUST donner ce premier instant permis, au format du CON-01 | SC-17, SC-18 |
+| INV-23 | Activer une clé annoncée MUST être refusé avec `announcement_delay_not_elapsed` tant que l'instant courant est strictement inférieur à l'instant de création plus le plus grand de 3 600 secondes et du délai d'annonce, sauf si l'opérateur force. Le message du refus MUST donner ce premier instant permis, au format du CON-01 | SC-17, SC-18 |
 | INV-24 | Activer une clé MUST la faire passer à l'état active avec l'instant courant pour instant d'activation, et faire passer la clé active du même algorithme, s'il y en a une, à l'état retirée avec le même instant pour instant de retrait. Les clés de l'autre algorithme MUST NEVER changer. L'opération du stockage qui fait ces deux changements MUST contrôler elle-même que la clé existe et qu'elle est annoncée, et ne rien changer sinon (DEC-22) | SC-16, SC-20, SC-28 |
 | INV-25 | Il MUST NEVER y avoir plus d'une clé active par algorithme : l'opération d'activation du stockage, double en mémoire compris, retire toujours la clé active du même algorithme, et la table PostgreSQL le garantit en plus par un index unique (CON-10) | SC-20, SC-28 |
 | INV-26 | Activer MUST être refusé avec `key_not_found` si aucune clé du serveur n'a ce `kid`, et avec `key_not_announced` si la clé est active ou retirée, forcé ou non. Aucune clé ne change alors d'état | SC-19 |
@@ -321,12 +322,15 @@ Les décisions DEC-01 à DEC-14 ont été prises par Nicolas le 14 décembre 202
 
 #### DEC-08 — Deux délais réglables, 24 heures par défaut
 - Choice: délai d'annonce et délai de rétention, en secondes, 86 400 chacun par défaut (CON-12). Ils sont lus au
-  moment de l'opération et appliqués aux instants enregistrés : changer un réglage vaut pour les clés déjà créées.
+  moment de l'opération et appliqués aux instants enregistrés : changer un réglage vaut pour les clés déjà créées,
+  dans la limite du plancher de 3 600 secondes pour l'annonce (DEC-29).
 - Rejected alternatives: des défauts d'une heure ; déduire la rétention d'une durée de vie maximale des jetons, qui
   n'existe pas encore ; deux constantes dans le code, qui obligeraient à attendre 24 heures pour constater une
   rotation en développement.
 - Reason: 24 heures couvrent les caches de JWK Set courants et des jetons d'une journée. L'étape qui émettra des
-  jetons devra vérifier que leur durée de vie, plus la tolérance, reste sous le délai de rétention.
+  jetons devra vérifier que leur durée de vie, plus la tolérance, reste sous le délai de rétention. Elle devra aussi
+  couvrir une baisse de ce délai : il s'applique aux clés déjà retirées, dont des jetons émis avant la baisse peuvent
+  être encore valides.
 - ADR: none
 - Supersedes: none
 
@@ -356,8 +360,9 @@ Les décisions DEC-01 à DEC-14 ont été prises par Nicolas le 14 décembre 202
   `max-age` égal au plus petit de 3 600 et du délai d'annonce.
 - Rejected alternatives: `GET /jwks` ; le type `application/json` ; un `max-age` égal au délai d'annonce.
 - Reason: c'est le chemin que les outils essaient par usage, bien qu'aucun registre ne l'enregistre. Le type est
-  celui de la RFC 7517 §8.5. `max-age` ne dépasse pas le délai d'annonce, pour que celui-ci reste vrai, ni une
-  heure, car il borne aussi le temps pendant lequel un lecteur accepte encore une clé supprimée.
+  celui de la RFC 7517 §8.5. `max-age` ne dépasse pas le délai d'annonce, ni une heure, car il borne aussi le temps
+  pendant lequel un lecteur accepte encore une clé supprimée. Ce plafond d'une heure est aussi le plancher de
+  l'attente avant une activation (DEC-29).
 - ADR: none
 - Supersedes: none
 
@@ -539,6 +544,21 @@ Les décisions suivantes ont été prises par Nicolas au contrôle de dérive, l
 - ADR: none
 - Supersedes: none
 
+Cette décision a été prise par Nicolas le 18 décembre 2026, après la livraison (issue #7).
+
+#### DEC-29 — Une activation sans forcer attend au moins une heure
+- Choice: la fin du délai d'annonce est l'instant de création plus le plus grand de 3 600 secondes et du délai
+  d'annonce lu à l'activation. Ces 3 600 secondes sont le plafond de `max-age` (INV-51).
+- Rejected alternatives: enregistrer le délai d'annonce sur la clé à sa création, ce qui ne couvre pas un délai baissé
+  juste avant la création : un lecteur a pu recevoir un `max-age` calculé avec l'ancien délai ; documenter que baisser
+  le délai est risqué, ce qui laisse des jetons valides refusés sans log `warning` ; refuser un délai inférieur à une
+  heure, ce qui ferait échouer la route publique (DEC-23).
+- Reason: le `max-age` qu'un lecteur a reçu dépend du délai en vigueur à ce moment, que le serveur ne connaît plus. Il
+  n'a jamais dépassé 3 600 secondes : les attendre suffit, quel que soit l'historique du réglage. En développement, une
+  rotation plus rapide demande `--force`.
+- ADR: none
+- Supersedes: none
+
 ## 5. Contracts
 
 ### 5.1 Synchronous APIs
@@ -563,7 +583,7 @@ bin/console app:keys:list
 
 - Chaque ligne se termine par un saut de ligne, et ses champs sont séparés par une espace.
 - `<état>` vaut `announced`, `active` ou `retired`.
-- `<prochain instant>` vaut, pour une clé annoncée, l'instant de création plus le délai d'annonce ; pour une clé
+- `<prochain instant>` vaut, pour une clé annoncée, la fin du délai d'annonce ; pour une clé
   retirée, l'instant de retrait plus le délai de rétention ; pour une clé active, `-`.
 - Un instant s'écrit en UTC, à la seconde, sous la forme `2026-12-15T09:30:00Z`.
 - L'argument est déclaré facultatif à Symfony Console, et c'est la commande qui contrôle sa présence, comme dans
@@ -778,7 +798,8 @@ Trois variables d'environnement propres aux clés, lues par l'application à cha
 | `KEY_RETENTION_DELAY` | Entier de secondes, supérieur ou égal à 0 | `86400` | Purger, lister |
 
 Un secret qui n'est pas le base64 de 32 octets donne `invalid_configuration` (INV-32), un délai négatif aussi
-(INV-33). Un délai qui n'est pas un nombre n'atteint pas l'application : Symfony lève une exception en lisant la
+(INV-33). Un délai d'annonce inférieur à 3 600 est accepté, mais n'avance pas l'activation sans forcer (DEC-29). Un
+délai qui n'est pas un nombre n'atteint pas l'application : Symfony lève une exception en lisant la
 variable comme un entier, hors de ce contrat.
 
 `DATABASE_URL` s'ajoute, comme `doc/modules/postgresql.md:9` le demande : l'adresse de la base, avec une valeur
@@ -1324,8 +1345,18 @@ Scenario Outline: la borne du délai
     | 86400 | 86399 | le refus a le motif "announcement_delay_not_elapsed", son message contient l'instant T0 + 86400 au format du CON-01, et K reste annoncée |
     | 86400 | 86400 | K est active                                                                                 |
     | 86400 | 90000 | K est active                                                                                 |
-    | 0     | 0     | K est active                                                                                 |
-    | 5     | 4     | le refus a le motif "announcement_delay_not_elapsed"                                         |
+    | 3601  | 3600  | le refus a le motif "announcement_delay_not_elapsed"                                         |
+    | 600   | 3599  | le refus a le motif "announcement_delay_not_elapsed", son message contient l'instant T0 + 3600 au format du CON-01 |
+    | 600   | 3600  | K est active                                                                                 |
+    | 0     | 3599  | le refus a le motif "announcement_delay_not_elapsed"                                         |
+    | 0     | 3600  | K est active                                                                                 |
+
+Scenario: le délai d'annonce baisse après la création
+  Given un délai d'annonce de 86400 secondes
+  And à T0, je demande le JWK Set publié, dont maxAge vaut 3600, puis je crée une clé ES256, K
+  And le délai d'annonce passe à 600 secondes
+  When à T0 + 601, j'active K sans forcer
+  Then le refus a le motif "announcement_delay_not_elapsed", et K reste annoncée
 ```
 
 ### SC-18 — Forcer une activation
@@ -1569,6 +1600,7 @@ Scenario Outline: un événement, un log
     | j'active sans forcer, après le délai, la première clé d'un algorithme  | 1      | info    | kid, algorithm                   |
     | j'active en forçant, avant la fin du délai, la première clé            | 1      | warning | kid, algorithm                   |
     | j'active en forçant, après la fin du délai, la première clé            | 1      | info    | kid, algorithm                   |
+    | avec un délai de 600, j'active en forçant à T0 + 3599 la première clé  | 1      | warning | kid, algorithm                   |
     | je purge une clé retirée                                               | 1      | info    | kid                              |
     | je supprime une clé active                                             | 1      | warning | kid, et state valant "active"    |
     | je signe avec une clé du serveur dont la clé scellée est altérée       | 1      | error   | kid                              |
@@ -1623,7 +1655,7 @@ Scenario: une clé scellée qui contient tous les octets (adaptateur PostgreSQL 
 Verifies: INV-52
 ```gherkin
 Scenario: une rotation en ligne de commande
-  Given l'application et sa base, sans clé, les deux délais à 0
+  Given l'application et sa base, sans clé, les deux délais à 0, et une heure qui s'écoule avant chaque activation
   When je lance app:keys:generate RS256
   Then le code est 0 et la sortie standard est "<kid1> announced" suivi d'un saut de ligne
   When je lance app:keys:activate <kid1>
@@ -1680,6 +1712,11 @@ Scenario: les trois états
     <kid de K3> ES256 announced 2026-12-14T13:30:00Z
     """
 
+Scenario: un délai d'annonce inférieur à une heure
+  Given un délai d'annonce de 600 secondes, et une clé ES256 créée à T0
+  When je liste
+  Then le prochain instant de la clé est T0 + 3600
+
 Scenario: aucune clé
   Given l'application et sa base, sans clé
   When je lance app:keys:list
@@ -1690,8 +1727,8 @@ Scenario: aucune clé
 Verifies: INV-34
 ```gherkin
 Scenario: tout ce que le serveur écrit pendant une rotation
-  Given l'application et sa base, les deux délais à 0, et tous les logs capturés
-  When je lance app:keys:generate, app:keys:activate, app:keys:list, app:jwt:sign --server-key, GET /.well-known/jwks.json, app:keys:prune et app:keys:remove pour une clé RS256 et pour une clé ES256, puis app:keys:activate pour un kid inconnu
+  Given l'application et sa base, le délai de rétention à 0, et tous les logs capturés
+  When je lance app:keys:generate, app:keys:activate --force, app:keys:list, app:jwt:sign --server-key, GET /.well-known/jwks.json, app:keys:prune et app:keys:remove pour une clé RS256 et pour une clé ES256, puis app:keys:activate pour un kid inconnu
   Then aucune sortie standard, aucune sortie d'erreur, aucun corps de réponse, aucun message ni contexte de log ne contient le secret de chiffrement
   And aucun ne contient la valeur d'un membre "d", "p", "q", "dp", "dq" ou "qi" d'une clé créée, lue en ouvrant sa clé scellée, ni en base64url ni en octets
 
@@ -1758,7 +1795,7 @@ Scenario: aucune table ni colonne sans commentaire
 | Une clé active est supprimée et aucune clé annoncée n'est prête | Faible | Plus de signature pour cet algorithme | Refus `no_active_key`, activation en forçant (DEC-13) |
 | Une activation forcée fait signer une clé que des lecteurs n'ont pas encore | Moyenne en urgence | Des jetons valides sont refusés pendant au plus `max-age` | Log `warning` ; `max-age` plafonné à une heure (DEC-11) |
 | Deux activations lancées en même temps pour le même algorithme | Faible | La seconde attend la première, puis retire la clé que celle-ci vient d'activer | Verrou des lignes de l'algorithme (DEC-22). Non testé dans cette feature, reporté à l'étape des refresh tokens ; l'index unique, testé, garantit INV-25 dans tous les cas |
-| Un lecteur garde le JWK Set plus longtemps que le délai d'annonce | Moyenne | Il refuse les jetons d'une clé nouvelle | Le serveur borne `max-age` (INV-51) ; le reste dépend du lecteur |
+| Un lecteur garde le JWK Set plus longtemps que le délai d'annonce | Moyenne | Il refuse les jetons d'une clé nouvelle | Le serveur borne `max-age` (INV-51) et attend au moins une heure, même si le délai baisse (DEC-29) ; le reste dépend du lecteur |
 | La première base du projet ralentit ou fragilise les gates (mutation en parallèle) | Moyenne | `make ci` instable | Transaction annulée par test, données uniques par test, repli sur un seul fil d'Infection décrit dans `doc/modules/postgresql.md` |
 | Un délai d'annonce négatif dans l'environnement | Faible | La route publique répond 500 : plus aucun lecteur ne peut charger le JWK Set | Voulu (DEC-23) : l'erreur est journalisée par le framework à la première requête |
 | En production, un script qui lit la sortie d'une commande des clés y trouve aussi une ligne de log | Moyenne | Le `kid` n'est pas seul sur la sortie standard | Accepté (DEC-25) ; `app:keys:list` ne journalise rien |

@@ -12,8 +12,6 @@ use App\Core\Domain\Keys\ServerKey;
 
 final readonly class GetJwkSetHandler
 {
-    private const int MAX_AGE = 3600;
-
     public function __construct(
         private KeyStoreInterface $keys,
         private int $announcementDelay,
@@ -25,7 +23,7 @@ final readonly class GetJwkSetHandler
 
         return new PublishedJwkSet(
             JwkSet::write(array_map(static fn(ServerKey $key): string => $key->publicJwk, $this->keys->all())),
-            min(self::MAX_AGE, $announcement->seconds),
+            min(ServerKey::MAX_CACHE_AGE, $announcement->seconds),
         );
     }
 
