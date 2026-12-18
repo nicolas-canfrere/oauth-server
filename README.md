@@ -83,6 +83,19 @@ cd .. && rm -rf my-app-2
 | `make composer-audit` | Échec si un paquet de `composer.lock` a une faille connue ou est abandonné |
 | `make ci` | Tout le gate qualité, comme la CI |
 
+## Valeurs émises par le serveur
+
+Le serveur tire lui-même ces valeurs, à l'enregistrement d'un client (`app:clients:register`) et au changement d'un
+secret (`app:clients:change-secret`).
+
+| Valeur | Longueur | Alphabet |
+|---|---|---|
+| `client_id` | 22 caractères | `A-Z`, `a-z`, `0-9`, `-`, `_` (base64url, RFC 4648 §5, sans remplissage) |
+| `client_secret` | 43 caractères | le même |
+
+Ces longueurs peuvent grandir, un client ne doit donc pas les supposer fixes (brouillon OAuth 2.1, §1.7.1 :
+« Implementations MUST NOT assume that a value they receive fits within a particular length »).
+
 ## À savoir
 
 - **Runtime FrankenPHP figé** : le `Dockerfile` épingle un tag exact (`1.13.6-php8.5`). Son commentaire d'en-tête

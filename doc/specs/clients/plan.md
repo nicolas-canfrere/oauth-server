@@ -860,7 +860,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T09 — Le `README.md` documente les longueurs
 
-- Status: todo
+- Status: done
 - Implements: CON-07, DEC-10
 - Files: modify `README.md`
 - Read first:
