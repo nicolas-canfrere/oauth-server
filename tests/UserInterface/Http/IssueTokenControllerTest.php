@@ -41,6 +41,7 @@ final class IssueTokenControllerTest extends WebTestCase
     ];
 
     private KernelBrowser $client;
+    private MockClock $clock;
     private Application $application;
     private TestHandler $logs;
     private TestHandler $requestLogs;
@@ -768,11 +769,265 @@ final class IssueTokenControllerTest extends WebTestCase
         ));
     }
 
+    /**
+     * @return iterable<string, array{string, string}>
+     */
+    public static function blockableAuthentications(): iterable
+    {
+        yield 'a wrong secret' => ['grant_type=a&client_id={C}&client_secret={other}', '{C}'];
+        yield 'a client that does not exist' => ['grant_type=a&client_id={X}&client_secret={s}', '{X}'];
+        yield 'a disabled client' => ['grant_type=a&client_id={D}&client_secret={sD}', '{D}'];
+        yield 'a missing secret' => ['grant_type=a&client_id={C}', '{C}'];
+        yield 'a public client that presents a secret' => ['grant_type=a&client_id={P}&client_secret={s}', '{P}'];
+    }
+
+    #[Test]
+    #[DataProvider('blockableAuthentications')]
+    public function it_should_block_a_couple_at_the_tenth_failure_with_the_common_answer(string $body, string $clientIdKey): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $confidential, 'secret' => $secret] = $this->confidential();
+        ['id' => $disabled, 'secret' => $disabledSecret] = $this->confidential();
+        $this->runCommand('app:clients:disable', ['client_id' => $disabled]);
+        $values = [
+            '{C}' => $confidential,
+            '{s}' => $secret,
+            '{other}' => Base64Url::encode(random_bytes(32)),
+            '{X}' => self::freshClientId(),
+            '{D}' => $disabled,
+            '{sD}' => $disabledSecret,
+            '{P}' => $this->publicClient(),
+        ];
+        $body = strtr($body, $values);
+        $firstTen = [];
+        for ($attempt = 0; $attempt < 10; ++$attempt) {
+            $this->post($body);
+            $firstTen[] = $this->client->getResponse();
+        }
+        $this->logs->clear();
+        $this->clock->sleep(299);
+
+        // WHEN
+        $this->post($body);
+
+        // THEN
+        $response = $this->client->getResponse();
+        self::assertOAuthErrorResponse($response, 400, 'invalid_client', 'Client authentication failed.');
+        foreach ($firstTen as $earlier) {
+            self::assertOAuthErrorResponse($earlier, 400, 'invalid_client', 'Client authentication failed.');
+            self::assertSame(self::headersWithoutDate($earlier), self::headersWithoutDate($response));
+        }
+        $logs = $this->appLogs();
+        self::assertCount(1, $logs);
+        self::assertSame(Level::Warning, $logs[0]->level);
+        self::assertSame(
+            ['cause' => 'throttled', 'client_id' => $values[$clientIdKey], 'ip_address' => '127.0.0.1'],
+            $logs[0]->context,
+        );
+    }
+
+    #[Test]
+    public function it_should_block_a_couple_at_the_tenth_failure_by_basic(): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id] = $this->confidential();
+        $header = ['HTTP_AUTHORIZATION' => self::basic($id, Base64Url::encode(random_bytes(32)))];
+        $failures = [];
+        for ($attempt = 0; $attempt < 10; ++$attempt) {
+            $this->logs->clear();
+            $this->post('grant_type=a', $header);
+            $failures[] = $this->appLogs();
+        }
+        $this->logs->clear();
+        $this->clock->sleep(299);
+
+        // WHEN
+        $this->post('grant_type=a', $header);
+
+        // THEN
+        foreach ($failures as $logs) {
+            self::assertCount(1, $logs);
+            self::assertSame(Level::Notice, $logs[0]->level);
+            self::assertSame('wrong_secret', $logs[0]->context['cause']);
+        }
+        self::assertOAuthErrorResponse($this->client->getResponse(), 401, 'invalid_client', 'Client authentication failed.');
+        $logs = $this->appLogs();
+        self::assertCount(1, $logs);
+        self::assertSame(Level::Warning, $logs[0]->level);
+        self::assertSame('throttled', $logs[0]->context['cause']);
+    }
+
+    #[Test]
+    public function it_should_refuse_the_right_secret_of_a_blocked_couple(): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+        $wrong = 'grant_type=a&client_id=' . $id . '&client_secret=' . Base64Url::encode(random_bytes(32));
+        for ($attempt = 0; $attempt < 10; ++$attempt) {
+            $this->post($wrong);
+        }
+        $this->logs->clear();
+        $this->clock->sleep(299);
+
+        // WHEN
+        $this->post('grant_type=a&client_id=' . $id . '&client_secret=' . $secret);
+
+        // THEN
+        self::assertOAuthErrorResponse($this->client->getResponse(), 400, 'invalid_client', 'Client authentication failed.');
+        $logs = $this->appLogs();
+        self::assertCount(1, $logs);
+        self::assertSame(Level::Warning, $logs[0]->level);
+        self::assertSame('throttled', $logs[0]->context['cause']);
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function clientIdsThatAreNotWellFormed(): iterable
+    {
+        yield 'too short' => ['abc'];
+        yield 'very long' => [str_repeat('a', 100000)];
+        yield 'well formed then a NUL byte' => ['{fresh}%00'];
+    }
+
+    #[Test]
+    #[DataProvider('clientIdsThatAreNotWellFormed')]
+    public function it_should_never_count_a_client_id_that_is_not_well_formed(string $clientId): void
+    {
+        // GIVEN
+        $this->start();
+        $body = 'grant_type=a&client_id=' . strtr($clientId, ['{fresh}' => self::freshClientId()]) . '&client_secret=x';
+        $this->logs->clear();
+
+        // WHEN
+        $responses = [];
+        $logs = [];
+        for ($attempt = 0; $attempt < 11; ++$attempt) {
+            $this->logs->clear();
+            $this->post($body);
+            $responses[] = $this->client->getResponse();
+            $logs[] = $this->appLogs();
+        }
+
+        // THEN
+        foreach ($responses as $index => $response) {
+            self::assertOAuthErrorResponse($response, 400, 'invalid_client', 'Client authentication failed.');
+            self::assertCount(1, $logs[$index]);
+            self::assertSame(Level::Notice, $logs[$index][0]->level);
+            self::assertSame(
+                ['cause' => 'unknown_client', 'client_id' => null, 'ip_address' => '127.0.0.1'],
+                $logs[$index][0]->context,
+            );
+        }
+        self::assertSame(0, $this->failureCounters());
+    }
+
+    #[Test]
+    public function it_should_answer_a_long_value_by_the_answer_of_its_value(): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id] = $this->confidential();
+        $this->logs->clear();
+
+        // WHEN
+        $this->post('grant_type=a&client_id=' . $id . '&client_secret=' . str_repeat('a', 100000));
+
+        // THEN
+        self::assertOAuthErrorResponse($this->client->getResponse(), 400, 'invalid_client', 'Client authentication failed.');
+        $logs = $this->appLogs();
+        self::assertCount(1, $logs);
+        self::assertSame('wrong_secret', $logs[0]->context['cause']);
+    }
+
+    #[Test]
+    public function it_should_neither_log_nor_count_a_refusal_of_reading(): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+        $other = Base64Url::encode(random_bytes(32));
+        $this->logs->clear();
+
+        // WHEN
+        $refusals = [];
+        for ($attempt = 0; $attempt < 11; ++$attempt) {
+            $this->post('client_id=' . $id . '&client_secret=' . $other);
+            $refusals[] = $this->client->getResponse();
+        }
+        $logsAfterRefusals = $this->appLogs();
+        $countersAfterRefusals = $this->failureCounters();
+        $this->post('grant_type=a&client_id=' . $id . '&client_secret=' . $secret);
+
+        // THEN
+        foreach ($refusals as $response) {
+            self::assertOAuthErrorResponse($response, 400, self::CASES[9][1], self::CASES[9][2]);
+        }
+        self::assertSame([], $logsAfterRefusals);
+        self::assertSame(0, $countersAfterRefusals);
+        self::assertCase(12);
+    }
+
+    /**
+     * @return iterable<string, array{int, string, string, string}>
+     */
+    public static function requestsOfEachCase(): iterable
+    {
+        yield 'case 1' => [1, '', 'application/json', 'grant_type=a'];
+        yield 'case 2' => [2, '', 'application/x-www-form-urlencoded', 'grant_type=a&grant_type=a'];
+        yield 'case 3' => [3, '', 'application/x-www-form-urlencoded', 'grant_type=%FF'];
+        yield 'case 4' => [4, 'Bearer xyz', 'application/x-www-form-urlencoded', 'grant_type=a'];
+        yield 'case 5' => [5, 'Basic %%%', 'application/x-www-form-urlencoded', 'grant_type=a'];
+        yield 'case 6' => [6, '{basicCs}', 'application/x-www-form-urlencoded', 'grant_type=a&client_secret={s}'];
+        yield 'case 7' => [7, '{basicCs}', 'application/x-www-form-urlencoded', 'grant_type=a&client_id={P}'];
+        yield 'case 8' => [8, '', 'application/x-www-form-urlencoded', 'grant_type=a&client_secret={s}'];
+        yield 'case 9' => [9, '', 'application/x-www-form-urlencoded', 'client_id={C}'];
+        yield 'case 10' => [10, '', 'application/x-www-form-urlencoded', 'grant_type=a'];
+        yield 'case 11' => [11, '', 'application/x-www-form-urlencoded', 'grant_type=a&client_id={C}&client_secret={other}'];
+        yield 'case 12' => [12, '', 'application/x-www-form-urlencoded', 'grant_type=a&client_id={C}&client_secret={s}'];
+    }
+
+    #[Test]
+    #[DataProvider('requestsOfEachCase')]
+    public function it_should_only_use_the_characters_allowed_in_an_error(int $case, string $header, string $contentType, string $body): void
+    {
+        // GIVEN
+        $this->start();
+        ['id' => $id, 'secret' => $secret] = $this->confidential();
+        $values = [
+            '{C}' => $id,
+            '{s}' => $secret,
+            '{P}' => $this->publicClient(),
+            '{other}' => Base64Url::encode(random_bytes(32)),
+            '{basicCs}' => self::basic($id, $secret),
+        ];
+        $server = ['CONTENT_TYPE' => $contentType];
+        if ($header !== '') {
+            $server['HTTP_AUTHORIZATION'] = strtr($header, $values);
+        }
+
+        // WHEN
+        $this->post(strtr($body, $values), $server);
+
+        // THEN
+        $error = json_decode((string) $this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($error);
+        self::assertIsString($error['error']);
+        self::assertIsString($error['error_description']);
+        self::assertMatchesRegularExpression('/\A[\x20-\x21\x23-\x5B\x5D-\x7E]+\z/', $error['error']);
+        self::assertMatchesRegularExpression('/\A[\x20-\x21\x23-\x5B\x5D-\x7E]+\z/', $error['error_description']);
+        self::assertCase($case);
+    }
+
     private function start(): void
     {
         $this->client = self::createClient();
         $this->client->disableReboot();
-        self::getContainer()->set('clock', new MockClock(new \DateTimeImmutable('@' . self::T0)));
+        $this->clock = new MockClock(new \DateTimeImmutable('@' . self::T0));
+        self::getContainer()->set('clock', $this->clock);
         $this->logs = new TestHandler();
         self::getContainer()->get('monolog.logger')->pushHandler($this->logs);
         $this->requestLogs = new TestHandler();
@@ -828,6 +1083,25 @@ final class IssueTokenControllerTest extends WebTestCase
     private static function basic(string $clientId, string $clientSecret): string
     {
         return 'Basic ' . base64_encode($clientId . ':' . $clientSecret);
+    }
+
+    private function failureCounters(): int
+    {
+        $count = self::getContainer()->get(Connection::class)->fetchOne('SELECT count(*) FROM client_authentication_failure');
+        self::assertIsInt($count);
+
+        return $count;
+    }
+
+    /**
+     * @return array<string, list<string|null>>
+     */
+    private static function headersWithoutDate(Response $response): array
+    {
+        $headers = $response->headers->all();
+        unset($headers['date']);
+
+        return $headers;
     }
 
     private static function freshClientId(): string

@@ -960,7 +960,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T09 — Par HTTP : le blocage, les longueurs, les textes et les secrets
 
-- Status: todo
+- Status: done
 - Implements: INV-18 (une tentative bloquée), INV-23, INV-24, INV-25, INV-26, INV-30, INV-31, INV-32, INV-33 (un refus de lecture), SC-24, SC-27, SC-29, SC-30, SC-36, DEC-10, DEC-20
 - Files: create `tests/UserInterface/PresentedSecretsTest.php` ; modify
   `tests/UserInterface/Http/IssueTokenControllerTest.php`
