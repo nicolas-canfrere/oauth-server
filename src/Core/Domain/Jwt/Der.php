@@ -56,6 +56,8 @@ final class Der
     /**
      * A DER integer is signed: a leading byte with its high bit set gets a zero byte in front, to stay positive.
      * Zero, which a forged token may carry, is written with one zero byte: a DER integer is never empty.
+     *
+     * @return non-empty-string
      */
     private static function integer(string $bigEndian): string
     {
@@ -67,11 +69,19 @@ final class Der
         return self::element("\x02", $content);
     }
 
+    /**
+     * @param non-empty-string $content
+     *
+     * @return non-empty-string
+     */
     private static function element(string $tag, string $content): string
     {
         return $tag . self::length(\strlen($content)) . $content;
     }
 
+    /**
+     * @param positive-int $length
+     */
     private static function length(int $length): string
     {
         $bytes = ltrim(pack('N', $length), "\x00");
