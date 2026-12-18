@@ -134,6 +134,7 @@ Règles propres à cette feature, pour tous les tests :
 | modify | `config/packages/nelmio_api_doc.php` | Le tag `Token` | CON-01 | T06 |
 | modify | `openapi.yaml` | Régénéré par `make openapi`, jamais édité à la main | CON-01, INV-44 | T06 |
 | create | `tests/UserInterface/PresentedSecretsTest.php` | Aucun secret présenté ne sort | SC-29 | T09 |
+| modify | `tests/UserInterface/PresentedSecretsTest.php` | Trois requêtes manquantes | SC-29 | T10 |
 
 ### Files not to touch
 
@@ -170,13 +171,13 @@ Règles propres à cette feature, pour tous les tests :
 
 ## Definition of Done
 
-- [x] The test suite passes.
-- [x] Each check of "Commands" passes: `make ci` est vert.
-- [x] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/token-endpoint/plan.md | sort -u | grep -v until_it_is_read); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien. Le test de garde `…until_it_is_read`, que T08 supprime, en est exclu.
-- [x] No spec id and no task id in the code: `git diff 0ae54a4 -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
+- [ ] The test suite passes.
+- [ ] Each check of "Commands" passes: `make ci` est vert.
+- [ ] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/token-endpoint/plan.md | sort -u | grep -v until_it_is_read); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien. Le test de garde `…until_it_is_read`, que T08 supprime, en est exclu.
+- [x] No spec id and no task id in the code: `git diff eedd7bd -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
 - [x] Each INV-nn of the spec is checked by at least one test: la matrice `doc/specs/token-endpoint/plan-traceability.md` associe chaque INV-nn à ses tests, sans ligne `missing` ni `partial` (`test -f doc/specs/token-endpoint/plan-traceability.md && ! grep -E '\| *(missing|partial) *\|' doc/specs/token-endpoint/plan-traceability.md` réussit). Cette matrice est écrite par `spec-flow` avant l'approbation du plan : aucune tâche ne la crée ni ne la modifie.
-- [x] No file outside "Files to touch" changed: `git diff --name-only 0ae54a4 -- . ':!config/reference.php' ':!doc/specs/token-endpoint'`. `spec-flow` écrit `doc/specs/token-endpoint/`, et `config/reference.php` est réécrit par un `make` local : ce bruit ne se commite pas (`git diff --name-only 0ae54a4 HEAD -- config/reference.php` ne rend rien).
-- [x] No dependency outside section 4.2 of the spec was added: `git diff 0ae54a4 -- composer.json composer.lock symfony.lock` ne rend rien.
+- [ ] No file outside "Files to touch" changed: `git diff --name-only eedd7bd -- . ':!config/reference.php' ':!doc/specs/token-endpoint'`. `spec-flow` écrit `doc/specs/token-endpoint/`, et `config/reference.php` est réécrit par un `make` local : ce bruit ne se commite pas (`git diff --name-only eedd7bd HEAD -- config/reference.php` ne rend rien).
+- [x] No dependency outside section 4.2 of the spec was added: `git diff eedd7bd -- composer.json composer.lock symfony.lock` ne rend rien.
 - [x] The app starts with the command "Run locally", and the nominal scenario SC-01 works by hand :
       `make console CMD='app:clients:register client_secret "Billing API"'` écrit `client_id <id>` puis `client_secret <s>` ;
       `curl -i -X POST http://localhost:8080/token -d "grant_type=client_credentials&client_id=<id>&client_secret=<s>"` répond `400`, `Content-Type: application/json`, un `Cache-Control` qui contient `no-store`, et le corps `{"error":"unsupported_grant_type","error_description":"The grant type is not supported."}` ;
@@ -184,21 +185,21 @@ Règles propres à cette feature, pour tous les tests :
       `curl -i -X POST http://localhost:8080/token -u "<id>:faux" -d "grant_type=client_credentials"` répond `401`, `WWW-Authenticate: Basic realm="clients"` et le corps `{"error":"invalid_client","error_description":"Client authentication failed."}`.
 - [x] La branche est `feat/token-endpoint` : `git branch --show-current`.
 - [x] Les documents de `doc/specs/token-endpoint/` sont en français (`AGENTS.md`) : lecture du diff de ce dossier.
-- [x] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112-115`) : `git log 0ae54a4..HEAD --format=%s`.
-- [x] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff 0ae54a4 -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien ; dans `git diff 0ae54a4 -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
-- [x] Les doubles sont sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` (`CONTRIBUTING.md:21`, `:48`) : `git diff --name-only --diff-filter=A 0ae54a4 -- tests src`. Deux fichiers couvrent autre chose qu'une classe, sur le modèle de `ClientTableTest.php` et de `ClientSecretsTest.php` : `tests/Infrastructure/Persistence/ClientAuthenticationFailureTableTest.php` (la migration) et `tests/UserInterface/PresentedSecretsTest.php` (les fuites).
+- [ ] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112-115`) : `git log eedd7bd..HEAD --format=%s`.
+- [ ] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff eedd7bd -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien ; dans `git diff eedd7bd -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
+- [x] Les doubles sont sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` (`CONTRIBUTING.md:21`, `:48`) : `git diff --name-only --diff-filter=A eedd7bd -- tests src`. Deux fichiers couvrent autre chose qu'une classe, sur le modèle de `ClientTableTest.php` et de `ClientSecretsTest.php` : `tests/Infrastructure/Persistence/ClientAuthenticationFailureTableTest.php` (la migration) et `tests/UserInterface/PresentedSecretsTest.php` (les fuites).
 - [x] Un cas d'usage se teste par son handler, et le double et l'adaptateur passent la même suite (`CONTRIBUTING.md:46-61`) : `grep -c 'extends AbstractAuthenticationFailureCounterTestCase' tests/Infrastructure/Persistence/DbalAuthenticationFailureCounterTest.php tests/TestDoubles/Core/Domain/Clients/InMemoryAuthenticationFailureCounterTest.php` rend 1 pour chacun.
-- [x] Données uniques par test (`CONTRIBUTING.md:83`) : aucun `client_id` n'est une chaîne littérale de 22 caractères, `git diff 0ae54a4 -- tests | grep -E "^\+.*'[A-Za-z0-9_-]{22}'" | grep -v "'unsupported_grant_type'"` ne rend que l'exemple du brouillon, `7Fjfp0ZBr1KtDRbnfVdmIw`, qui est un secret.
-- [x] Un log se teste par son niveau et son contexte, jamais par son texte (`CONTRIBUTING.md:65-66`) : `git diff 0ae54a4 -- tests | grep -nE '^\+.*assert(Same|Equals|StringContainsString|MatchesRegularExpression)\(.*->message'` ne rend rien. Seul `assertStringNotContainsString` lit le message d'un log, pour prouver qu'un secret n'y est pas.
-- [x] Nommage (`AGENTS.md`, « Conventions ») : `git diff --name-only --diff-filter=A 0ae54a4 -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; `AuthenticateClientHandler.php` a son `AuthenticateClientCommand.php` ; le port finit par `Interface`, l'exception par `Exception`, le contrôleur par `Controller`.
+- [x] Données uniques par test (`CONTRIBUTING.md:83`) : aucun `client_id` n'est une chaîne littérale de 22 caractères, `git diff eedd7bd -- tests | grep -E "^\+.*'[A-Za-z0-9_-]{22}'" | grep -v "'unsupported_grant_type'"` ne rend que l'exemple du brouillon, `7Fjfp0ZBr1KtDRbnfVdmIw`, qui est un secret.
+- [x] Un log se teste par son niveau et son contexte, jamais par son texte (`CONTRIBUTING.md:65-66`) : `git diff eedd7bd -- tests | grep -nE '^\+.*assert(Same|Equals|StringContainsString|MatchesRegularExpression)\(.*->message'` ne rend rien. Seul `assertStringNotContainsString` lit le message d'un log, pour prouver qu'un secret n'y est pas.
+- [x] Nommage (`AGENTS.md`, « Conventions ») : `git diff --name-only --diff-filter=A eedd7bd -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; `AuthenticateClientHandler.php` a son `AuthenticateClientCommand.php` ; le port finit par `Interface`, l'exception par `Exception`, le contrôleur par `Controller`.
 - [x] Dépendances Composer en carets explicites, paquets Symfony en `7.4.*` : `composer.json` n'a pas changé (ligne « No dependency » plus haut).
-- [x] Aucun commentaire hors des cas permis (`AGENTS.md`, « Comments ») : `git diff 0ae54a4 -- src migrations | grep -nE '^\+\s*(//|/\*|\*|#[^\[])'` ne rend que des types PHPDoc lus par PHPStan et les commentaires des cas qu'`AGENTS.md` permet.
-- [x] Les gates ne sont pas abaissés : `git diff 0ae54a4 -- infection.json5 phpstan.dist.neon deptrac.yaml phpunit.dist.xml redocly.yaml .redocly.lint-ignore.yaml` ne rend rien.
+- [x] Aucun commentaire hors des cas permis (`AGENTS.md`, « Comments ») : `git diff eedd7bd -- src migrations | grep -nE '^\+\s*(//|/\*|\*|#[^\[])'` ne rend que des types PHPDoc lus par PHPStan et les commentaires des cas qu'`AGENTS.md` permet.
+- [x] Les gates ne sont pas abaissés : `git diff eedd7bd -- infection.json5 phpstan.dist.neon deptrac.yaml phpunit.dist.xml redocly.yaml .redocly.lint-ignore.yaml` ne rend rien.
 - [x] `openapi.yaml` décrit `POST /token` sous le tag `Token` (CON-01) : `grep -c '/token:' openapi.yaml` rend 1, et `make openapi-check` passe.
 - [x] La migration porte un commentaire pour la table et pour chacune de ses quatre colonnes : `grep -c 'COMMENT ON' migrations/Version20261218100000.php` rend 5. Leur langue, l'anglais, et leur forme (`doc/modules/postgresql.md:14-28`) se relisent dans ce fichier.
 - [x] La migration se joue dans les deux sens : `make console CMD="doctrine:migrations:migrate prev --no-interaction"` supprime `client_authentication_failure`, `make migrate` la recrée.
-- [x] Les migrations existantes n'ont pas changé : `git diff 0ae54a4 -- migrations/Version20261214000000.php migrations/Version20261218000000.php` ne rend rien.
-- [x] `Core/Domain/Clients` n'a reçu que le port : `git diff --name-status 0ae54a4 -- src/Core/Domain/Clients` ne rend que `A src/Core/Domain/Clients/AuthenticationFailureCounterInterface.php`.
+- [x] Les migrations existantes n'ont pas changé : `git diff eedd7bd -- migrations/Version20261214000000.php migrations/Version20261218000000.php` ne rend rien.
+- [x] `Core/Domain/Clients` n'a reçu que le port : `git diff --name-status eedd7bd -- src/Core/Domain/Clients` ne rend que `A src/Core/Domain/Clients/AuthenticationFailureCounterInterface.php`.
 
 ## Tasks
 
@@ -1067,3 +1068,35 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
      `make ci`. Expected: pass.
 - Done when: les tests des deux fichiers passent, `git diff --stat -- src` ne montre rien pour cette tâche, et
   `make ci` est vert.
+
+### T10 — Les trois requêtes qui manquent au test des secrets
+
+- Status: todo
+- Implements: INV-31, SC-29
+- Files: modify `tests/UserInterface/PresentedSecretsTest.php` (trois requêtes, et l'aide `send` pour la troisième)
+- Read first:
+  - `doc/specs/token-endpoint/spec.md`, INV-31, SC-17, SC-19 et SC-29.
+  - `tests/UserInterface/PresentedSecretsTest.php` — le test `it_should_never_let_a_presented_secret_out` et son aide
+    `send`, qui calcule les valeurs interdites d'une requête.
+- Test first: le contrôle de dérive a montré que SC-29, qui vaut pour chaque cas des SC-01 à SC-24 où un secret est
+  présenté, n'est pas joué pour trois lignes. Cette tâche n'écrit aucun code de `src/`. Le test passe dès qu'il est
+  complété : le comportement existe. S'il échoue, s'arrêter et le signaler, sans corriger `src/` dans cette tâche.
+  - Dans `it_should_never_let_a_presented_secret_out`, qui garde son nom, trois appels de `send` s'ajoutent avant la boucle
+    des onze requêtes. C est le client confidentiel, P le client public, et chaque secret est neuf (`self::fresh()`) :
+
+    | Scénario | Requête |
+    |---|---|
+    | SC-19, ligne 2 | en-tête Basic de C et d'un secret neuf, corps `grant_type=a&client_id=<P>` |
+    | SC-19, ligne 3 | en-tête Basic de `a+b` et d'un secret neuf, corps `grant_type=a&client_id=a%20b` |
+    | SC-17, ligne 3 | en-tête `Basic`, une tabulation, puis `base64_encode` de C, `:` et un secret neuf ; corps `grant_type=a&client_id=<C>` |
+
+  - `send` ne reconnaît que `Basic` suivi d'une espace. Elle doit aussi reconnaître `Basic` suivi d'une tabulation, pour que
+    la valeur encodée et le secret de la troisième requête entrent dans les valeurs interdites.
+- Steps:
+  1. Compléter `send`, puis ajouter les trois requêtes. Run `make test R=tests/UserInterface/PresentedSecretsTest.php`.
+     Expected: pass.
+  2. Contrôler que la troisième requête ne passe pas à vide : remplacer pour un essai, dans `src/`, le texte
+     `The authentication scheme is not supported.` par ce texte suivi de la valeur de l'en-tête. Run la même commande.
+     Expected: fail, sur la valeur encodée ou sur le secret. Annuler cet essai : `git diff -- src` ne montre rien.
+  3. Run `make ci`. Expected: pass.
+- Done when: les trois requêtes sont dans le test, `git diff --stat -- src` ne montre rien, et `make ci` est vert.

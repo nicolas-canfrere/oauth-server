@@ -881,7 +881,8 @@ et le logger.
 Dans `Core/Domain/Clients` : le port `AuthenticationFailureCounterInterface` (CON-04). Rien d'autre n'y change.
 Dans `Core/Domain/Jwt` : le motif `client_authentication_failed` s'ajoute à `RefusalReason`.
 
-Dans `Infrastructure/Persistence` : l'adaptateur DBAL des compteurs d'échecs et la migration du CON-05.
+Dans `Infrastructure/Persistence` : l'adaptateur DBAL des compteurs d'échecs. Dans `migrations/` : la migration du
+CON-05.
 
 Dans `config/packages/nelmio_api_doc.php` : le tag `Token`.
 
