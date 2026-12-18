@@ -296,7 +296,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T02 — Le port des compteurs d'échecs, son double et son adaptateur
 
-- Status: todo
+- Status: done
 - Implements: CON-04, CON-05 (les deux instructions de `recordFailure`), INV-40, INV-42, SC-31, DEC-07 (le port, l'adaptateur DBAL, l'instant en argument), DEC-09, DEC-28
 - Files: create `src/Core/Domain/Clients/AuthenticationFailureCounterInterface.php`,
   `src/Infrastructure/Persistence/DbalAuthenticationFailureCounter.php`,
