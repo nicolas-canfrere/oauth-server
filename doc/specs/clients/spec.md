@@ -475,7 +475,7 @@ brief, à partir de ses suppositions. Nicolas les a toutes confirmées le 18 dé
 - Choice: `Client::register` reçoit la méthode et l'empreinte, et les garde telles quelles. Le handler, son seul
   appelant, tire un secret si, et seulement si, la méthode en demande un ; la contrainte
   `client_secret_hash_presence_check` (CON-05) refuse une ligne incohérente. Ajoutée le 18 décembre 2026 après une
-  revue d'architecture, à confirmer par Nicolas.
+  revue d'architecture. Confirmée par Nicolas le même jour.
 - Rejected alternatives: déduire la méthode de l'empreinte, qui interdirait de diviser `client_secret` (DEC-11) ; une
   garde dans `Client::register`.
 - Reason: aucun comportement attendu n'atteint cette garde, et le constructeur public, dont l'adaptateur se sert, ne

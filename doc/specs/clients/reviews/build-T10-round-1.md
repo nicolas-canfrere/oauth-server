@@ -1,5 +1,5 @@
 ## Decision
-- F1 : écarté. Le fait est exact, mais T10 exclut cette garde et dit ce qui tient le CON-08 : le handler et la contrainte du CON-05. Le choix et sa raison sont maintenant dans DEC-25, à confirmer par Nicolas. Sans ce constat, aucun Blocker ni Major : le verdict devient PASS.
+- F1 : écarté. Le fait est exact, mais T10 exclut cette garde et dit ce qui tient le CON-08 : le handler et la contrainte du CON-05. Le choix et sa raison sont maintenant dans DEC-25, confirmée par Nicolas. Sans ce constat, aucun Blocker ni Major : le verdict devient PASS.
 - F2 : écarté, le dépôt a d'autres signatures longues sur une ligne (`VerifyJwtConsoleCommand::keySetQuery`, `ServerKey::announce`).
 
 ## Findings
