@@ -7,7 +7,8 @@ Aligner la version PostgreSQL locale sur celle de la prod.
 - `composer require doctrine/dbal doctrine/doctrine-migrations-bundle` (ajouter `doctrine/orm` seulement si l'app le
   justifie). L'extension `pdo_pgsql` est déjà dans l'image.
 - `config/packages/doctrine.php` : `doctrine.dbal.url` = `%env(resolve:DATABASE_URL)%`, `server_version` ;
-  `when@test` → `dbname_suffix`. `config/packages/doctrine_migrations.php` : `migrations_paths`.
+  `when@test` → `dbname_suffix` (une base par thread d'Infection, voir plus bas).
+  `config/packages/doctrine_migrations.php` : `migrations_paths`.
 - `Dockerfile` : `COPY migrations migrations` dans les stages `test` et `prod`.
 
 ## Migrations : métadonnées obligatoires
@@ -87,8 +88,8 @@ code qui ouvre sa propre connexion. La version 8.4 n'offre pas de désactivation
 une configuration PHPUnit dédiée **sans** l'extension, en nettoyant leurs données eux-mêmes (données uniques par
 test, dérivées d'un identifiant neuf).
 
-**Mutation testing.** Infection lance plusieurs processus PHPUnit en parallèle (`MUTATION_THREADS`) sur la même
-base : sous rollback avec des données uniques par test, ils ne se voient pas. Si `make mutation` produit des timeouts
-ou des mutants sautés sur des tests qui touchent la base (verrous, attente d'une autre transaction), le lancer sur un
-seul thread : `make mutation MUTATION_THREADS=1` en local, et `MUTATION_THREADS=1` ajouté à l'étape de mutation de
-`.github/workflows/run-code-compliance-checks.yaml`.
+**Mutation testing.** Infection lance plusieurs processus PHPUnit en parallèle (`MUTATION_THREADS`) et donne à chaque
+thread un numéro, `TEST_TOKEN`. Chaque thread a sa base : `dbname_suffix` vaut `_test%env(default::TEST_TOKEN)%`, et
+`make mutation` crée et migre `app_test1` à `app_testN` avant de lancer Infection. Sur une base partagée, deux tests
+qui insèrent la même valeur dans un index unique s'attendent l'un l'autre, même sous rollback, et leurs mutants
+finissent en timeout. Sans `TEST_TOKEN` (`make test`, `make crap`), la base reste `app_test`.

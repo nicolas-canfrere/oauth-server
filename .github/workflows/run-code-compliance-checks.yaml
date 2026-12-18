@@ -51,10 +51,8 @@ jobs:
                 run: make composer-audit
 
             # On a pull request, only the lines it changes in src/ are mutated; a push runs the whole of src/.
-            # One thread: parallel PHPUnit processes that each insert an active key wait on each other on the unique
-            # index of signing_key, and Infection times out on their mutants.
             -   name: Run tests, CRAP < 9 and mutation testing (100% MSI)
                 run: >-
                     DOCKER_COMPOSE_FILE=compose.ci.yaml make mutation
-                    MUTATION_THREADS=1
+                    MUTATION_THREADS=4
                     MUTATION_DIFF_BASE=${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || '' }}
