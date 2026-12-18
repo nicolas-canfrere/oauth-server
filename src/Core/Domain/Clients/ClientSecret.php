@@ -17,4 +17,21 @@ final class ClientSecret
     {
         return hash('sha256', $secret);
     }
+
+    public static function verify(?Client $client, #[\SensitiveParameter] string $presentedSecret): SecretVerification
+    {
+        if ($client === null) {
+            return SecretVerification::UnknownClient;
+        }
+        if ($client->secretHash === null) {
+            return SecretVerification::PublicClient;
+        }
+        if ($client->state() === ClientState::Disabled) {
+            return SecretVerification::DisabledClient;
+        }
+
+        return hash_equals($client->secretHash, self::hash($presentedSecret))
+            ? SecretVerification::Valid
+            : SecretVerification::WrongSecret;
+    }
 }

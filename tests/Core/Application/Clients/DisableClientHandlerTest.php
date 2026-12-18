@@ -7,9 +7,13 @@ namespace App\Tests\Core\Application\Clients;
 use App\Core\Application\Clients\ClientRefusedException;
 use App\Core\Application\Clients\DisableClientCommand;
 use App\Core\Application\Clients\DisableClientHandler;
+use App\Core\Application\Clients\EnableClientCommand;
+use App\Core\Application\Clients\EnableClientHandler;
 use App\Core\Application\Clients\RegisterClientCommand;
 use App\Core\Application\Clients\RegisterClientHandler;
+use App\Core\Domain\Clients\ClientSecret;
 use App\Core\Domain\Clients\ClientState;
+use App\Core\Domain\Clients\SecretVerification;
 use App\Core\Domain\Jwt\Base64Url;
 use App\Tests\Support\Jwt\RefusalCaptureTrait;
 use App\Tests\TestDoubles\Core\Domain\Clients\InMemoryClientStore;
@@ -48,6 +52,42 @@ final class DisableClientHandlerTest extends TestCase
         self::assertNotNull($stored);
         self::assertSame(ClientState::Disabled, $stored->state());
         self::assertSame(array_replace($before, ['disabledAt' => self::T0 + 60]), (array) $stored);
+    }
+
+    #[Test]
+    public function it_should_refuse_the_secret_of_a_disabled_client_and_accept_it_again_once_enabled(): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $clock = self::clock();
+        $register = new RegisterClientHandler($clients, $clock, new NullLogger());
+        $client = $register(new RegisterClientCommand('client_secret', 'Billing API'));
+        $other = $register(new RegisterClientCommand('client_secret', 'Reporting API'));
+        $before = (array) $clients->find($client->clientId);
+        $clock->sleep(60);
+        self::handler($clients, $clock)(new DisableClientCommand($client->clientId));
+        self::assertSame(array_replace($before, ['disabledAt' => self::T0 + 60]), (array) $clients->find($client->clientId));
+        self::assertSame(
+            SecretVerification::DisabledClient,
+            ClientSecret::verify($clients->find($client->clientId), (string) $client->secret),
+        );
+        self::assertSame(ClientState::Active, $clients->find($other->clientId)?->state());
+        self::assertSame(
+            SecretVerification::Valid,
+            ClientSecret::verify($clients->find($other->clientId), (string) $other->secret),
+        );
+        $clock->sleep(60);
+        $enable = new EnableClientHandler($clients, new NullLogger());
+
+        // WHEN
+        $enable(new EnableClientCommand($client->clientId));
+
+        // THEN
+        self::assertSame($before, (array) $clients->find($client->clientId));
+        self::assertSame(
+            SecretVerification::Valid,
+            ClientSecret::verify($clients->find($client->clientId), (string) $client->secret),
+        );
     }
 
     /**

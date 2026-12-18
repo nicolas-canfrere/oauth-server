@@ -555,7 +555,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T05 — Vérifier un secret
 
-- Status: todo
+- Status: done
 - Implements: INV-15, INV-16, SC-05, SC-08 (« le secret d'avant vaut à nouveau »), CON-03, DEC-08, DEC-17
 - Files: create `src/Core/Domain/Clients/SecretVerification.php`, `tests/Core/Domain/Clients/ClientSecretTest.php` ;
   modify `src/Core/Domain/Clients/ClientSecret.php`, `tests/Core/Application/Clients/DisableClientHandlerTest.php`
