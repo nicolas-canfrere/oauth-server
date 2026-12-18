@@ -665,46 +665,50 @@ final class VerifyJwtHandlerTest extends TestCase
     }
 
     /**
-     * @return iterable<string, array{int, ?int}>
+     * @return iterable<string, array{string, int, ?int}>
      */
     public static function notBeforesReached(): iterable
     {
-        yield 'at the start of the default leeway' => [970, null];
-        yield 'at nbf with no leeway' => [1000, 0];
+        yield 'at the start of the default leeway' => ['1000', 970, null];
+        yield 'at nbf with no leeway' => ['1000', 1000, 0];
+        yield 'after a decimal nbf with no leeway' => ['1000.5', 1001, 0];
     }
 
     #[Test]
     #[DataProvider('notBeforesReached')]
-    public function it_should_accept_a_jwt_whose_not_before_minus_the_leeway_is_reached(int $now, ?int $leeway): void
+    public function it_should_accept_a_jwt_whose_not_before_minus_the_leeway_is_reached(string $notBefore, int $now, ?int $leeway): void
     {
         // GIVEN
         $handler = self::handler($now);
+        $claims = '{"nbf":' . $notBefore . '}';
 
         // WHEN
-        $jwt = $handler(self::timedQuery(self::signedWithClaims('{"nbf":1000}'), $leeway, false));
+        $jwt = $handler(self::timedQuery(self::signedWithClaims($claims), $leeway, false));
 
         // THEN
-        self::assertSame('{"nbf":1000}', $jwt->claimsJson);
+        self::assertSame($claims, $jwt->claimsJson);
     }
 
     /**
-     * @return iterable<string, array{int, ?int}>
+     * @return iterable<string, array{string, int, ?int}>
      */
     public static function notBeforesNotReached(): iterable
     {
-        yield 'before the start of the default leeway' => [969, null];
-        yield 'before nbf with no leeway' => [999, 0];
+        yield 'before the start of the default leeway' => ['1000', 969, null];
+        yield 'before nbf with no leeway' => ['1000', 999, 0];
+        yield 'before a decimal nbf with no leeway' => ['1000.5', 1000, 0];
     }
 
     #[Test]
     #[DataProvider('notBeforesNotReached')]
-    public function it_should_refuse_a_jwt_whose_not_before_minus_the_leeway_is_not_reached(int $now, ?int $leeway): void
+    public function it_should_refuse_a_jwt_whose_not_before_minus_the_leeway_is_not_reached(string $notBefore, int $now, ?int $leeway): void
     {
         // GIVEN
         $handler = self::handler($now);
+        $token = self::signedWithClaims('{"nbf":' . $notBefore . '}');
 
         // WHEN
-        $refusal = self::captureJwtRefusal(static fn() => $handler(self::timedQuery(self::signedWithClaims('{"nbf":1000}'), $leeway, false)));
+        $refusal = self::captureJwtRefusal(static fn() => $handler(self::timedQuery($token, $leeway, false)));
 
         // THEN
         self::assertSame('not_yet_valid', $refusal->reason);
