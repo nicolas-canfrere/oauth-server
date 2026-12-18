@@ -12,9 +12,6 @@ final readonly class KeySeal
 {
     private string $secret;
 
-    /**
-     * @param string $base64Secret the standard base64 of exactly 32 bytes, with its padding
-     */
     public function __construct(#[\SensitiveParameter] string $base64Secret)
     {
         $secret = self::decode($base64Secret);

@@ -144,7 +144,7 @@ mutation: ## Run `make crap`, then mutation testing with Infection (100% MSI), f
 		fi; \
 		$(CRAP_CHECK) || exit 1; \
 		if [ -n "$(MUTATION_DIFF_BASE)" ]; then \
-			if [ -z "$$(git diff --name-only --diff-filter=AM "$$base" -- "src/*.php")" ]; then echo "No PHP change in src/ since $(MUTATION_DIFF_BASE): nothing to mutate."; exit 0; fi; \
+			if ! git diff --unified=0 --no-color --no-ext-diff --diff-filter=AM "$$base" -- "src/*.php" | grep -qE "^@@ [^+]*[+][0-9]+(,[1-9][0-9]*)? @@"; then echo "No PHP line added or changed in src/ since $(MUTATION_DIFF_BASE): nothing to mutate."; exit 0; fi; \
 			diff_flags="--git-diff-lines --git-diff-base=$(MUTATION_DIFF_BASE)"; \
 		fi; \
 		rm -f var/infection/summary.json; \

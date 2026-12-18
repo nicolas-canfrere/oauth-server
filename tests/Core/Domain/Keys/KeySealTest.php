@@ -92,6 +92,7 @@ final class KeySealTest extends TestCase
         yield 'empty' => [''];
         yield 'base64 of 31 bytes' => [base64_encode(str_repeat("\x2a", 31))];
         yield 'base64 of 33 bytes' => [base64_encode(str_repeat("\x2a", 33))];
+        yield 'base64 of 32 bytes, without its padding' => [rtrim(base64_encode(str_repeat("\x2a", 32)), '=')];
         // 0xFB bytes encode as "-_v7" in base64url.
         yield 'base64url of 32 bytes, without padding, with a "-"' => [sodium_bin2base64(str_repeat("\xfb", 32), SODIUM_BASE64_VARIANT_URLSAFE_NO_PADDING)];
         yield '44 characters "!"' => [str_repeat('!', 44)];

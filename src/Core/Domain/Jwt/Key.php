@@ -22,8 +22,6 @@ final class Key
 
     /**
      * @param array<string>|null    $operations
-     * @param string|null           $kid           the `kid` of the JWK, or null when it has none
-     * @param SignerInterface|null  $signer        what signs for this key, null for a public key
      * @param array<string, string> $publicMembers
      */
     private function __construct(
@@ -109,9 +107,6 @@ final class Key
         }
     }
 
-    /**
-     * @return string the raw bytes of the signature
-     */
     public function sign(string $signingInput): string
     {
         return $this->signer()->sign($signingInput);
