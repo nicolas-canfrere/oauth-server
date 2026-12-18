@@ -215,7 +215,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T01 — La table `client_authentication_failure`
 
-- Status: todo
+- Status: done
 - Implements: CON-05 (la table, ses contraintes, son index, ses commentaires), INV-45, SC-34, DEC-26
 - Files: create `migrations/Version20261218100000.php`,
   `tests/Infrastructure/Persistence/ClientAuthenticationFailureTableTest.php`
