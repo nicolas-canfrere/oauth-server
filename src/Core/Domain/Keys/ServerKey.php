@@ -6,6 +6,8 @@ namespace App\Core\Domain\Keys;
 
 final readonly class ServerKey
 {
+    public const int MAX_CACHE_AGE = 3600;
+
     public function __construct(
         public string $kid,
         public string $algorithm,
@@ -42,7 +44,7 @@ final readonly class ServerKey
 
     public function activableAt(Delay $announcement): int
     {
-        return $this->createdAt + $announcement->seconds;
+        return $this->createdAt + max(self::MAX_CACHE_AGE, $announcement->seconds);
     }
 
     public function isTooEarlyToActivate(int $now, Delay $announcement): bool

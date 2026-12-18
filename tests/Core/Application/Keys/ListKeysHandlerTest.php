@@ -63,6 +63,21 @@ final class ListKeysHandlerTest extends TestCase
     }
 
     #[Test]
+    public function it_should_list_an_announced_key_as_activable_after_an_hour_when_the_delay_is_shorter(): void
+    {
+        // GIVEN
+        $keys = new InMemoryKeyStore();
+        $announced = self::generate($keys, new MockClock(new \DateTimeImmutable('@' . self::T0)), 'ES256');
+        $handler = new ListKeysHandler($keys, 600, self::RETENTION);
+
+        // WHEN
+        $listed = $handler(new ListKeysQuery());
+
+        // THEN
+        self::assertEquals([new ListedKey($announced, 'ES256', 'announced', self::T0 + 3600)], $listed);
+    }
+
+    #[Test]
     public function it_should_list_nothing_without_keys(): void
     {
         // GIVEN
