@@ -14,7 +14,7 @@ return App::config([
     'when@test' => [
         'doctrine' => [
             'dbal' => [
-                'dbname_suffix' => '_test',
+                'dbname_suffix' => '_test%env(default::TEST_TOKEN)%',
             ],
         ],
     ],

@@ -134,6 +134,7 @@ MUTATION_DIFF_BASE ?=
 
 # Runs the check of `make crap` in the same container: the image declares VOLUME /app/var, a second container
 # would not see the coverage. PCOV is switched off in the mutant processes, which need no coverage.
+# Infection numbers its threads from 1 in TEST_TOKEN, the suffix of the test database: each thread needs its own.
 mutation: ## Run `make crap`, then mutation testing with Infection (100% MSI), failing on any skipped mutant; MUTATION_DIFF_BASE=origin/main mutates only the changed lines
 	$(DOCKER_COMPOSE_RUN) -T \
 		-e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/app \
@@ -147,6 +148,7 @@ mutation: ## Run `make crap`, then mutation testing with Infection (100% MSI), f
 			if ! git diff --unified=0 --no-color --no-ext-diff --diff-filter=AM "$$base" -- "src/*.php" | grep -qE "^@@ [^+]*[+][0-9]+(,[1-9][0-9]*)? @@"; then echo "No PHP line added or changed in src/ since $(MUTATION_DIFF_BASE): nothing to mutate."; exit 0; fi; \
 			diff_flags="--git-diff-lines --git-diff-base=$(MUTATION_DIFF_BASE)"; \
 		fi; \
+		for token in $$(seq $(MUTATION_THREADS)); do (export TEST_TOKEN=$$token; $(TEST_DATABASE)) || exit 1; done; \
 		rm -f var/infection/summary.json; \
 		mkdir -p /tmp/pcov-off && echo "pcov.enabled=0" > /tmp/pcov-off/pcov.ini; \
 		PHP_INI_SCAN_DIR="$$PHP_INI_SCAN_DIR:/tmp/pcov-off" vendor/bin/infection --threads=$(MUTATION_THREADS) --no-progress --coverage=$(COVERAGE_DIR) --skip-initial-tests $$diff_flags; status=$$?; \
