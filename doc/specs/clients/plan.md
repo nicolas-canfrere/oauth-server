@@ -144,14 +144,14 @@ Règles propres à cette feature, pour tous les tests :
 
 ## Definition of Done
 
-- [ ] The test suite passes.
-- [ ] Each check of "Commands" passes: `make ci` est vert.
-- [ ] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/clients/plan.md | sort -u); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien.
-- [ ] No spec id and no task id in the code: `git diff origin/main -- src tests migrations config README.md | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
-- [ ] Each INV-nn of the spec is checked by at least one test: la matrice `doc/specs/clients/plan-traceability.md` associe chaque INV-nn à ses tests, sans ligne `missing` ni `partial` (`grep -E '\| *(missing|partial) *\|' doc/specs/clients/plan-traceability.md` ne rend rien), et la boucle `for n in …` de la ligne « Each SC-nn » ne rend rien. Cette matrice est écrite par `spec-flow` avant l'approbation du plan : aucune tâche ne la crée ni ne la modifie.
-- [ ] No file outside "Files to touch" changed: `git diff --name-only origin/main`, hors `doc/specs/clients/`, que `spec-flow` écrit.
-- [ ] No dependency outside section 4.2 of the spec was added: `git diff origin/main -- composer.json composer.lock` ne rend rien.
-- [ ] The app starts with the command "Run locally", and the nominal scenario SC-13 works by hand :
+- [x] The test suite passes.
+- [x] Each check of "Commands" passes: `make ci` est vert.
+- [x] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/clients/plan.md | sort -u); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien.
+- [x] No spec id and no task id in the code: `git diff origin/main -- src tests migrations config README.md | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
+- [x] Each INV-nn of the spec is checked by at least one test: la matrice `doc/specs/clients/plan-traceability.md` associe chaque INV-nn à ses tests, sans ligne `missing` ni `partial` (`grep -E '\| *(missing|partial) *\|' doc/specs/clients/plan-traceability.md` ne rend rien), et la boucle `for n in …` de la ligne « Each SC-nn » ne rend rien. Cette matrice est écrite par `spec-flow` avant l'approbation du plan : aucune tâche ne la crée ni ne la modifie.
+- [x] No file outside "Files to touch" changed: `git diff --name-only origin/main`, hors `doc/specs/clients/`, que `spec-flow` écrit.
+- [x] No dependency outside section 4.2 of the spec was added: `git diff origin/main -- composer.json composer.lock` ne rend rien.
+- [x] The app starts with the command "Run locally", and the nominal scenario SC-13 works by hand :
       `make console CMD='app:clients:register client_secret "Billing API"'` écrit `client_id <id1>` puis `client_secret <s1>` ;
       `make console CMD='app:clients:register none "Mobile app"'` écrit `client_id <id2>`, sans ligne `client_secret` ;
       `make console CMD="app:clients:disable <id2>"` écrit `<id2> disabled` ;
@@ -160,22 +160,22 @@ Règles propres à cette feature, pour tous les tests :
       `make console CMD="app:clients:change-secret <id1>"` écrit `client_id <id1>` puis `client_secret <s2>`, différent de `<s1>` ;
       `make console CMD="app:clients:disable inconnu"` rend le code 1 et écrit une ligne `client_not_found: …`.
       Une ligne de log du même processus peut s'ajouter à ces lignes (DEC-23).
-- [ ] La branche est `feat/clients` : `git branch --show-current`.
-- [ ] Les documents de `doc/specs/clients/` sont en français (`AGENTS.md:7`) : lecture du diff de ce dossier.
-- [ ] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112-115`) : `git log origin/main..HEAD --format=%s`.
-- [ ] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff origin/main -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien ; dans `git diff origin/main -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
-- [ ] Le double du port est sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` (`CONTRIBUTING.md:21`, `:48`) : `git diff --name-only --diff-filter=A origin/main -- tests src`. Trois fichiers couvrent autre chose qu'une classe, sur le modèle de `SigningKeyTableTest.php`, `KeyConsoleCommandsTest.php` et `KeySecretsTest.php` : `tests/Infrastructure/Persistence/ClientTableTest.php` (la migration), `tests/UserInterface/Cli/ClientConsoleCommandsTest.php` (les cinq commandes), `tests/UserInterface/ClientSecretsTest.php` (les fuites).
-- [ ] Une classe du domaine n'a ses propres tests que pour une règle épinglée seule (`CONTRIBUTING.md:46-47`) : `git diff --name-only --diff-filter=A origin/main -- tests/Core/Domain` ne rend que `AbstractClientStoreTestCase.php` (le contrat du port) et `ClientSecretTest.php` (la vérification d'un secret, spec section 4.1).
-- [ ] Données uniques par test (`CONTRIBUTING.md:83`) : dans `git diff origin/main -- tests`, aucun `client_id` n'est une chaîne littérale de 22 caractères ; chacun vient d'un tirage ou d'un handler. Lecture du diff.
-- [ ] Un cas d'usage se teste par son handler, et l'adaptateur contre PostgreSQL (`CONTRIBUTING.md:46-61`) : `grep -L 'Handler' tests/Core/Application/Clients/*Test.php` ne rend rien, et `grep -c 'extends AbstractClientStoreTestCase' tests/Infrastructure/Persistence/DbalClientStoreTest.php tests/TestDoubles/Core/Domain/Clients/InMemoryClientStoreTest.php` rend 1 pour chacun.
-- [ ] Nommage (`AGENTS.md:49`) : `git diff --name-only --diff-filter=A origin/main -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; chaque `*Handler.php` ajouté a son `*Command.php` ou son `*Query.php` du même préfixe ; le port finit par `Interface`, l'exception par `Exception`, chaque commande console par `ConsoleCommand`.
+- [x] La branche est `feat/clients` : `git branch --show-current`.
+- [x] Les documents de `doc/specs/clients/` sont en français (`AGENTS.md:7`) : lecture du diff de ce dossier.
+- [x] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112-115`) : `git log origin/main..HEAD --format=%s`.
+- [x] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff origin/main -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien ; dans `git diff origin/main -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
+- [x] Le double du port est sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` (`CONTRIBUTING.md:21`, `:48`) : `git diff --name-only --diff-filter=A origin/main -- tests src`. Trois fichiers couvrent autre chose qu'une classe, sur le modèle de `SigningKeyTableTest.php`, `KeyConsoleCommandsTest.php` et `KeySecretsTest.php` : `tests/Infrastructure/Persistence/ClientTableTest.php` (la migration), `tests/UserInterface/Cli/ClientConsoleCommandsTest.php` (les cinq commandes), `tests/UserInterface/ClientSecretsTest.php` (les fuites).
+- [x] Une classe du domaine n'a ses propres tests que pour une règle épinglée seule (`CONTRIBUTING.md:46-47`) : `git diff --name-only --diff-filter=A origin/main -- tests/Core/Domain` ne rend que `AbstractClientStoreTestCase.php` (le contrat du port) et `ClientSecretTest.php` (la vérification d'un secret, spec section 4.1).
+- [x] Données uniques par test (`CONTRIBUTING.md:83`) : dans `git diff origin/main -- tests`, aucun `client_id` n'est une chaîne littérale de 22 caractères ; chacun vient d'un tirage ou d'un handler. Lecture du diff.
+- [x] Un cas d'usage se teste par son handler, et l'adaptateur contre PostgreSQL (`CONTRIBUTING.md:46-61`) : `grep -L 'Handler' tests/Core/Application/Clients/*Test.php` ne rend rien, et `grep -c 'extends AbstractClientStoreTestCase' tests/Infrastructure/Persistence/DbalClientStoreTest.php tests/TestDoubles/Core/Domain/Clients/InMemoryClientStoreTest.php` rend 1 pour chacun.
+- [x] Nommage (`AGENTS.md:49`) : `git diff --name-only --diff-filter=A origin/main -- src | grep -E '(Enum|Class)\.php$'` ne rend rien ; chaque `*Handler.php` ajouté a son `*Command.php` ou son `*Query.php` du même préfixe ; le port finit par `Interface`, l'exception par `Exception`, chaque commande console par `ConsoleCommand`.
 - [ ] Aucun commentaire hors des cas permis (`AGENTS.md:57`) : `git diff origin/main -- src migrations | grep -nE '^\+\s*(//|/\*|\*|#[^\[])'` ne rend que des types PHPDoc lus par PHPStan.
-- [ ] Les gates ne sont pas abaissés (`AGENTS.md:32`) : `git diff origin/main -- infection.json5 phpstan.dist.neon deptrac.yaml .redocly.lint-ignore.yaml phpunit.dist.xml` ne rend rien.
-- [ ] `openapi.yaml` n'a pas changé : `git diff origin/main -- openapi.yaml` ne rend rien, et `make openapi-check` passe.
-- [ ] La migration porte un commentaire pour la table et pour chacune de ses six colonnes : `grep -c 'COMMENT ON' migrations/Version20261218000000.php` rend 7. Leur langue, l'anglais, et leur forme (`doc/modules/postgresql.md:14-28`) se relisent dans ce fichier.
-- [ ] La migration se joue dans les deux sens : `make console CMD="doctrine:migrations:migrate prev --no-interaction"` supprime `client`, `make migrate` la recrée.
-- [ ] `migrations/Version20261214000000.php` n'a pas changé : `git diff origin/main -- migrations/Version20261214000000.php` ne rend rien.
-- [ ] Le `README.md` documente les deux longueurs et dit qu'elles peuvent grandir (CON-07) : `grep -c '22 caractères\|43 caractères' README.md` rend au moins 2, et la section se relit dans `git diff origin/main -- README.md`.
+- [x] Les gates ne sont pas abaissés (`AGENTS.md:32`) : `git diff origin/main -- infection.json5 phpstan.dist.neon deptrac.yaml .redocly.lint-ignore.yaml phpunit.dist.xml` ne rend rien.
+- [x] `openapi.yaml` n'a pas changé : `git diff origin/main -- openapi.yaml` ne rend rien, et `make openapi-check` passe.
+- [x] La migration porte un commentaire pour la table et pour chacune de ses six colonnes : `grep -c 'COMMENT ON' migrations/Version20261218000000.php` rend 7. Leur langue, l'anglais, et leur forme (`doc/modules/postgresql.md:14-28`) se relisent dans ce fichier.
+- [x] La migration se joue dans les deux sens : `make console CMD="doctrine:migrations:migrate prev --no-interaction"` supprime `client`, `make migrate` la recrée.
+- [x] `migrations/Version20261214000000.php` n'a pas changé : `git diff origin/main -- migrations/Version20261214000000.php` ne rend rien.
+- [x] Le `README.md` documente les deux longueurs et dit qu'elles peuvent grandir (CON-07) : `grep -c '22 caractères\|43 caractères' README.md` rend au moins 2, et la section se relit dans `git diff origin/main -- README.md`.
 
 ## Tasks
 
