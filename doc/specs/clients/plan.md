@@ -117,6 +117,7 @@ Règles propres à cette feature, pour tous les tests :
 | create | `src/UserInterface/Cli/RegisterClientConsoleCommand.php`, `ListClientsConsoleCommand.php`, `ChangeClientSecretConsoleCommand.php`, `DisableClientConsoleCommand.php`, `EnableClientConsoleCommand.php` | Les cinq commandes | CON-01 | T08 |
 | create | `tests/UserInterface/Cli/ClientConsoleCommandsTest.php`, `tests/UserInterface/ClientSecretsTest.php` | Tests des commandes, et des fuites | SC-11, SC-13, SC-14, SC-15 | T08 |
 | modify | `README.md` | Section sur les longueurs | CON-07, DEC-10 | T09 |
+| modify | `src/Core/Domain/Clients/AuthenticationMethod.php`, `src/Core/Domain/Clients/Client.php`, `src/Core/Application/Clients/RegisterClientHandler.php`, `src/Infrastructure/Persistence/DbalClientStore.php` | La méthode dit si le client a un secret ; le client garde la méthode reçue | spec, section 6 ; DEC-07, DEC-11 | T10 |
 
 ### Files not to touch
 
@@ -886,3 +887,23 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
      pass.
 - Done when: la section est dans `git diff origin/main -- README.md`, avec ses deux longueurs, son alphabet et la
   phrase sur leur croissance, et `make ci` est vert.
+
+### T10 — La méthode d'authentification dit si un client a un secret
+
+- Status: todo
+- Implements: section 6 de la spec (« Il garde la méthode choisie à l'enregistrement, sans la déduire de l'empreinte », « Elle dit si un client qui s'en sert a un secret »), DEC-07, DEC-11. Tâche ajoutée le 18 décembre 2026 après une revue d'architecture, avec l'accord de Nicolas : T03 faisait redéduire la méthode de l'empreinte par `Client::register`, et T06 écrivait la valeur `client_secret` dans une requête. Diviser cette valeur en deux, comme DEC-11 le prévoit, aurait demandé de changer les deux. Pour ces deux points, T10 remplace ce que disent T03 et T06.
+- Files: modify `src/Core/Domain/Clients/AuthenticationMethod.php`, `src/Core/Domain/Clients/Client.php`, `src/Core/Application/Clients/RegisterClientHandler.php`, `src/Infrastructure/Persistence/DbalClientStore.php`
+- Read first:
+  - `doc/specs/clients/spec.md`, DEC-07, DEC-11, DEC-22, CON-05, CON-08 et la section 6 (« Core/Domain »).
+  - Les quatre fichiers à modifier.
+  - `tests/Core/Application/Clients/RegisterClientHandlerTest.php`, `tests/Core/Domain/Clients/AbstractClientStoreTestCase.php` et `tests/TestDoubles/Core/Domain/Clients/InMemoryClientStore.php` — les tests qui couvrent déjà ce comportement, et la condition du double.
+- Test first: aucun test nouveau, et aucun test ne change : le comportement reste le même. Les tests de `RegisterClientHandlerTest` (méthode et empreinte d'un client confidentiel et d'un client public) et la suite de contrat (`it_should_replace_the_secret_hash_of_a_confidential_client_and_change_nothing_else`, `it_should_not_replace_the_secret_hash_of_a_client_that_is_unknown_or_public`) le couvrent.
+- Steps:
+  1. Run `make test R=tests/Core/Application/Clients/RegisterClientHandlerTest.php` et `make test R=tests/Infrastructure/Persistence/DbalClientStoreTest.php`. Expected: pass.
+  2. `AuthenticationMethod` : ajouter `public function usesSecret(): bool`, qui rend `$this === self::ClientSecret`.
+  3. `Client::register` : recevoir la méthode, `register(string $clientId, string $name, AuthenticationMethod $authenticationMethod, ?string $secretHash, int $now): self`, et la garder telle quelle. La déduction depuis `$secretHash` disparaît. Aucune garde nouvelle : la cohérence entre la méthode et l'empreinte est tenue par le handler et par la contrainte du CON-05.
+  4. `RegisterClientHandler` : tirer un secret si `$authenticationMethod->usesSecret()`, et passer la méthode à `Client::register`.
+  5. `DbalClientStore::replaceSecretHash` : la condition `authentication_method = 'client_secret'` devient `secret_hash IS NOT NULL`, comme dans le double. La contrainte `client_secret_hash_presence_check` rend les deux équivalentes.
+  6. `ClientSecret::verify` et `InMemoryClientStore` ne changent pas : ils lisent déjà l'empreinte absente.
+  7. Run `make test`. Expected: pass. Run `make ci`. Expected: pass.
+- Done when: `grep -rn "AuthenticationMethod::ClientSecret\|'client_secret'" src` ne rend que le cas de l'énumération dans `AuthenticationMethod.php`, `git diff -- tests` ne rend rien, et `make ci` est vert.

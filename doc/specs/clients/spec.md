@@ -682,11 +682,12 @@ stockage des clients. Aucun déploiement à coordonner.
 **`Core/Domain`** (nouveau, dans `src/Core/Domain/Clients/`, à côté de `src/Core/Domain/Keys/`).
 
 - *Client* : les six champs du glossaire, dans un objet immuable sur le modèle de
-  `src/Core/Domain/Keys/ServerKey.php:7-19`. Il dit son état (DEC-15). Il porte la règle « seul un client
-  confidentiel a une empreinte du secret » et les trois changements : remplacer l'empreinte du secret, désactiver à
+  `src/Core/Domain/Keys/ServerKey.php:7-19`. Il dit son état (DEC-15). Il garde la méthode choisie à
+  l'enregistrement, sans la déduire de l'empreinte, et porte les trois changements : remplacer l'empreinte du secret, désactiver à
   un instant, réactiver. Le double en mémoire applique ces changements par lui, comme il le fait pour `ServerKey::activate`
   (`tests/TestDoubles/Core/Domain/Keys/InMemoryKeyStore.php:69`).
-- *Méthode d'authentification* : la liste fermée `client_secret`, `none` (INV-03).
+- *Méthode d'authentification* : la liste fermée `client_secret`, `none` (INV-03). Elle dit si un client qui s'en sert a un
+  secret : seule `client_secret` en demande un.
 - *Tirages* : le `client_id` (INV-02) et le secret (INV-07), écrits par `Base64Url::encode`
   (`src/Core/Domain/Jwt/Base64Url.php:9`) ; l'empreinte du secret (INV-09) ; la règle du nom (INV-04). Le domaine lève une `RefusalException` pour l'INV-03
   et pour l'INV-04, que le handler traduit comme `src/Core/Application/Keys/GenerateKeyHandler.php:27-32`. La
