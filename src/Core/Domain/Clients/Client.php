@@ -31,4 +31,19 @@ final readonly class Client
 
         return new self($clientId, $name, $authenticationMethod, $secretHash, $now, null);
     }
+
+    public function disable(int $now): self
+    {
+        return clone($this, ['disabledAt' => $now]);
+    }
+
+    public function enable(): self
+    {
+        return clone($this, ['disabledAt' => null]);
+    }
+
+    public function state(): ClientState
+    {
+        return $this->disabledAt === null ? ClientState::Active : ClientState::Disabled;
+    }
 }

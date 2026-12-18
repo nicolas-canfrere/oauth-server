@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Tests\TestDoubles\Core\Domain\Clients;
 
 use App\Core\Domain\Clients\Client;
+use App\Core\Domain\Clients\ClientChange;
 use App\Core\Domain\Clients\ClientId;
+use App\Core\Domain\Clients\ClientState;
 use App\Core\Domain\Clients\ClientStoreInterface;
 
 /**
@@ -29,8 +31,38 @@ final class InMemoryClientStore implements ClientStoreInterface, \Countable
     }
 
     #[\Override]
+    public function disable(string $clientId, int $now): ClientChange
+    {
+        return $this->change($clientId, ClientState::Disabled, static fn(Client $client): Client => $client->disable($now));
+    }
+
+    #[\Override]
+    public function enable(string $clientId): ClientChange
+    {
+        return $this->change($clientId, ClientState::Active, static fn(Client $client): Client => $client->enable());
+    }
+
+    #[\Override]
     public function count(): int
     {
         return \count($this->clients);
+    }
+
+    /**
+     * @param \Closure(Client): Client $change
+     */
+    private function change(string $clientId, ClientState $requested, \Closure $change): ClientChange
+    {
+        $client = $this->find($clientId);
+        if ($client === null) {
+            return ClientChange::ClientNotFound;
+        }
+        if ($client->state() === $requested) {
+            return ClientChange::NotApplicable;
+        }
+
+        $this->add($change($client));
+
+        return ClientChange::Applied;
     }
 }

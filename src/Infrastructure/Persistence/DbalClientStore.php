@@ -6,6 +6,7 @@ namespace App\Infrastructure\Persistence;
 
 use App\Core\Domain\Clients\AuthenticationMethod;
 use App\Core\Domain\Clients\Client;
+use App\Core\Domain\Clients\ClientChange;
 use App\Core\Domain\Clients\ClientId;
 use App\Core\Domain\Clients\ClientStoreInterface;
 use Doctrine\DBAL\Connection;
@@ -50,6 +51,43 @@ final readonly class DbalClientStore implements ClientStoreInterface
         $row = $this->connection->fetchAssociative(self::SELECT . ' WHERE client_id = ?', [$clientId]);
 
         return $row === false ? null : self::client($row);
+    }
+
+    #[\Override]
+    public function disable(string $clientId, int $now): ClientChange
+    {
+        return $this->change(
+            $clientId,
+            'UPDATE client SET disabled_at = to_timestamp(?) WHERE client_id = ? AND disabled_at IS NULL',
+            [$now, $clientId],
+        );
+    }
+
+    #[\Override]
+    public function enable(string $clientId): ClientChange
+    {
+        return $this->change(
+            $clientId,
+            'UPDATE client SET disabled_at = NULL WHERE client_id = ? AND disabled_at IS NOT NULL',
+            [$clientId],
+        );
+    }
+
+    /**
+     * @param list<int|string> $parameters
+     */
+    private function change(string $clientId, string $conditionalUpdate, array $parameters): ClientChange
+    {
+        // PostgreSQL rejects a text parameter that is not valid UTF-8 with an error instead of matching no row.
+        if (!ClientId::isWellFormed($clientId)) {
+            return ClientChange::ClientNotFound;
+        }
+
+        if ($this->connection->executeStatement($conditionalUpdate, $parameters) > 0) {
+            return ClientChange::Applied;
+        }
+
+        return $this->find($clientId) === null ? ClientChange::ClientNotFound : ClientChange::NotApplicable;
     }
 
     /**

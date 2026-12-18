@@ -9,4 +9,8 @@ interface ClientStoreInterface
     public function add(Client $client): void;
 
     public function find(string $clientId): ?Client;
+
+    public function disable(string $clientId, int $now): ClientChange;
+
+    public function enable(string $clientId): ClientChange;
 }

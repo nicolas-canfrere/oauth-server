@@ -443,7 +443,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T04 — Désactiver et réactiver un client
 
-- Status: todo
+- Status: done
 - Implements: INV-06 (aucun autre champ ne change), INV-12, INV-13, INV-14, INV-32 (désactivation, réactivation et leurs refus), INV-37 (`disable`, `enable`), SC-08 (« un client public se désactive et se réactive »), SC-09, SC-11 (« je désactive C », « une réactivation », « je réactive C, qui est actif », « je désactive un client_id inconnu »), SC-12 (premier scénario : les lignes de désactivation et de réactivation, les chaînes mal formées pour ces deux changements, « aucune de ces opérations ne change un autre client »), CON-02 (`DisableClientHandler`, `EnableClientHandler`), CON-04 (`client_not_found`, `client_already_disabled`, `client_already_active`, leur ordre), CON-06 (désactivé, réactivé), CON-08 (`ClientChange`, `disable`, `enable`), DEC-06, DEC-15, DEC-16, DEC-22, DEC-23
 - Files: create `src/Core/Domain/Clients/ClientState.php`, `src/Core/Domain/Clients/ClientChange.php`,
   `src/Core/Application/Clients/DisableClientCommand.php`, `src/Core/Application/Clients/DisableClientHandler.php`,

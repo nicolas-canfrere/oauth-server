@@ -6,6 +6,7 @@ namespace App\Tests\Core\Domain\Clients;
 
 use App\Core\Domain\Clients\AuthenticationMethod;
 use App\Core\Domain\Clients\Client;
+use App\Core\Domain\Clients\ClientChange;
 use App\Core\Domain\Clients\ClientStoreInterface;
 use App\Core\Domain\Jwt\Base64Url;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -90,6 +91,119 @@ abstract class AbstractClientStoreTestCase extends KernelTestCase
 
         // THEN
         self::assertNull($found);
+    }
+
+    /**
+     * @return iterable<string, array{AuthenticationMethod}>
+     */
+    public static function methods(): iterable
+    {
+        yield 'confidential' => [AuthenticationMethod::ClientSecret];
+        yield 'public' => [AuthenticationMethod::None];
+    }
+
+    #[Test]
+    #[DataProvider('methods')]
+    public function it_should_disable_an_active_client_and_change_nothing_else(AuthenticationMethod $authenticationMethod): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client($authenticationMethod, null);
+        $other = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+        $store->add($other);
+
+        // WHEN
+        $change = $store->disable($client->clientId, self::T0 + 60);
+
+        // THEN
+        self::assertSame(ClientChange::Applied, $change);
+        self::assertSame(array_replace((array) $client, ['disabledAt' => self::T0 + 60]), (array) $store->find($client->clientId));
+        self::assertSame((array) $other, (array) $store->find($other->clientId));
+    }
+
+    #[Test]
+    public function it_should_not_disable_a_client_that_is_unknown_or_already_disabled(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client(AuthenticationMethod::ClientSecret, self::T0 + 60);
+        $other = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+        $store->add($other);
+
+        // WHEN
+        $changes = [
+            $store->disable(self::freshClientId(), self::T0 + 120),
+            $store->disable($client->clientId, self::T0 + 120),
+        ];
+
+        // THEN
+        self::assertSame([ClientChange::ClientNotFound, ClientChange::NotApplicable], $changes);
+        self::assertSame((array) $client, (array) $store->find($client->clientId));
+        self::assertSame((array) $other, (array) $store->find($other->clientId));
+    }
+
+    #[Test]
+    #[DataProvider('methods')]
+    public function it_should_enable_a_disabled_client_and_change_nothing_else(AuthenticationMethod $authenticationMethod): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client($authenticationMethod, self::T0 + 60);
+        $other = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+        $store->add($other);
+
+        // WHEN
+        $change = $store->enable($client->clientId);
+
+        // THEN
+        self::assertSame(ClientChange::Applied, $change);
+        self::assertSame(array_replace((array) $client, ['disabledAt' => null]), (array) $store->find($client->clientId));
+        self::assertSame((array) $other, (array) $store->find($other->clientId));
+    }
+
+    #[Test]
+    public function it_should_not_enable_a_client_that_is_unknown_or_already_active(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client(AuthenticationMethod::ClientSecret, null);
+        $other = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+        $store->add($other);
+
+        // WHEN
+        $changes = [$store->enable(self::freshClientId()), $store->enable($client->clientId)];
+
+        // THEN
+        self::assertSame([ClientChange::ClientNotFound, ClientChange::NotApplicable], $changes);
+        self::assertSame((array) $client, (array) $store->find($client->clientId));
+        self::assertSame((array) $other, (array) $store->find($other->clientId));
+    }
+
+    /**
+     * @param \Closure(string): string $malformed
+     */
+    #[Test]
+    #[DataProvider('stringsThatAreNotAClientId')]
+    public function it_should_find_no_client_to_change_for_a_string_that_is_not_a_client_id(\Closure $malformed): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+
+        // WHEN
+        $changes = [
+            $store->disable($malformed($client->clientId), self::T0 + 60),
+            $store->enable($malformed($client->clientId)),
+        ];
+
+        // THEN
+        self::assertSame([ClientChange::ClientNotFound, ClientChange::ClientNotFound], $changes);
+        self::assertSame((array) $client, (array) $store->find($client->clientId));
     }
 
     abstract protected function createStore(): ClientStoreInterface;

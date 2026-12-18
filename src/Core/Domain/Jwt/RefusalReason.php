@@ -42,4 +42,7 @@ enum RefusalReason: string
     case NoActiveKey = 'no_active_key';
     case UnsupportedAuthenticationMethod = 'unsupported_authentication_method';
     case InvalidClientName = 'invalid_client_name';
+    case ClientNotFound = 'client_not_found';
+    case ClientAlreadyDisabled = 'client_already_disabled';
+    case ClientAlreadyActive = 'client_already_active';
 }
