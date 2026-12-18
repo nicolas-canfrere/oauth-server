@@ -757,7 +757,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T08 — Les cinq commandes des clients, et la preuve qu'aucun secret ne sort
 
-- Status: todo
+- Status: done
 - Implements: INV-09 (la colonne), INV-18, INV-30, INV-31, INV-32 (« je liste », le canal `app`), INV-37 (en commande), SC-11 (« je liste »), SC-13, SC-14, SC-15, CON-01, DEC-01, DEC-13, DEC-14, DEC-18, DEC-23
 - Files: create `src/UserInterface/Cli/RegisterClientConsoleCommand.php`,
   `src/UserInterface/Cli/ListClientsConsoleCommand.php`,
