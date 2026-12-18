@@ -189,12 +189,10 @@ final class Key
 
     private static function fromEcJwk(Jwk $jwk, ?string $requested): self
     {
-        $curve = $jwk->value('crv');
-        if (\is_string($curve) && $curve !== self::CURVE) {
+        if ($jwk->string('crv') !== self::CURVE) {
             throw new RefusalException(RefusalReason::UnsupportedKey, 'The curve of the key is not supported.');
         }
 
-        $jwk->string('crv');
         $x = self::coordinate($jwk, 'x');
         $y = self::coordinate($jwk, 'y');
         $d = $jwk->has('d') ? self::coordinate($jwk, 'd') : null;
