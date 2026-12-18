@@ -52,20 +52,21 @@ final readonly class ServerKey
 
     public function isPrunable(int $now, Delay $retention): bool
     {
-        return $this->state() === KeyState::Retired && $this->retentionEndsAt($retention) <= $now;
+        $retentionEnd = $this->retentionEndsAt($retention);
+
+        return $retentionEnd !== null && $retentionEnd <= $now;
     }
 
     public function nextTransitionAt(Delay $announcement, Delay $retention): ?int
     {
         return match ($this->state()) {
             KeyState::Announced => $this->activableAt($announcement),
-            KeyState::Active => null,
-            KeyState::Retired => $this->retentionEndsAt($retention),
+            KeyState::Active, KeyState::Retired => $this->retentionEndsAt($retention),
         };
     }
 
-    private function retentionEndsAt(Delay $retention): int
+    private function retentionEndsAt(Delay $retention): ?int
     {
-        return $this->retiredAt + $retention->seconds;
+        return $this->retiredAt === null ? null : $this->retiredAt + $retention->seconds;
     }
 }
