@@ -260,16 +260,52 @@ abstract class AbstractClientStoreTestCase extends KernelTestCase
         self::assertSame((array) $client, (array) $store->find($client->clientId));
     }
 
+    #[Test]
+    public function it_should_return_all_clients_by_creation_instant_then_client_id(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $empty = $store->all();
+        // A lower case letter comes after an upper case one byte by byte, but before it in a linguistic order.
+        $prefix = substr(self::freshClientId(), 0, 21);
+        $later = self::clientCreatedAt($prefix . '-', self::T0 + 1, AuthenticationMethod::ClientSecret, null);
+        $lowerCase = self::clientCreatedAt($prefix . 'a', self::T0, AuthenticationMethod::None, null);
+        $upperCase = self::clientCreatedAt($prefix . 'B', self::T0, AuthenticationMethod::ClientSecret, self::T0 + 60);
+        $earlier = self::clientCreatedAt($prefix . 'z', self::T0 - 1, AuthenticationMethod::ClientSecret, null);
+        foreach ([$later, $lowerCase, $upperCase, $earlier] as $client) {
+            $store->add($client);
+        }
+
+        // WHEN
+        $all = $store->all();
+
+        // THEN
+        self::assertSame([], $empty);
+        self::assertSame(
+            array_map(static fn(Client $client): array => (array) $client, [$earlier, $upperCase, $lowerCase, $later]),
+            array_map(static fn(Client $client): array => (array) $client, $all),
+        );
+    }
+
     abstract protected function createStore(): ClientStoreInterface;
 
     private static function client(AuthenticationMethod $authenticationMethod, ?int $disabledAt): Client
     {
+        return self::clientCreatedAt(self::freshClientId(), self::T0, $authenticationMethod, $disabledAt);
+    }
+
+    private static function clientCreatedAt(
+        string $clientId,
+        int $createdAt,
+        AuthenticationMethod $authenticationMethod,
+        ?int $disabledAt,
+    ): Client {
         return new Client(
-            self::freshClientId(),
+            $clientId,
             'Facturation é€ – API',
             $authenticationMethod,
             $authenticationMethod === AuthenticationMethod::ClientSecret ? hash('sha256', random_bytes(32)) : null,
-            self::T0,
+            $createdAt,
             $disabledAt,
         );
     }

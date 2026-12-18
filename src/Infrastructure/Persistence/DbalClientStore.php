@@ -54,6 +54,15 @@ final readonly class DbalClientStore implements ClientStoreInterface
     }
 
     #[\Override]
+    public function all(): array
+    {
+        /** @var list<Row> $rows */
+        $rows = $this->connection->fetchAllAssociative(self::SELECT . ' ORDER BY created_at, client_id COLLATE "C"');
+
+        return array_map(self::client(...), $rows);
+    }
+
+    #[\Override]
     public function replaceSecretHash(string $clientId, string $secretHash): ClientChange
     {
         return $this->change(

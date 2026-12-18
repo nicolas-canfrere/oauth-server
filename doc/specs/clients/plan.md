@@ -700,7 +700,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T07 — Lister les clients
 
-- Status: todo
+- Status: done
 - Implements: INV-17, SC-10, SC-12 (premier scénario : « tous les clients se relisent dans l'ordre »), CON-02 (`ListClientsHandler`), CON-05 (l'ordre), CON-08 (`all`), DEC-18
 - Files: create `src/Core/Application/Clients/ListClientsQuery.php`,
   `src/Core/Application/Clients/ListClientsHandler.php`, `src/Core/Application/Clients/ListedClient.php`,

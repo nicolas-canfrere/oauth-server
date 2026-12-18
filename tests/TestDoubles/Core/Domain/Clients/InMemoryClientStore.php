@@ -31,6 +31,18 @@ final class InMemoryClientStore implements ClientStoreInterface, \Countable
     }
 
     #[\Override]
+    public function all(): array
+    {
+        $clients = array_values($this->clients);
+        usort(
+            $clients,
+            static fn(Client $a, Client $b): int => $a->createdAt <=> $b->createdAt ?: strcmp($a->clientId, $b->clientId),
+        );
+
+        return $clients;
+    }
+
+    #[\Override]
     public function replaceSecretHash(string $clientId, string $secretHash): ClientChange
     {
         return $this->change(

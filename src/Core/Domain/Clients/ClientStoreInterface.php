@@ -10,6 +10,11 @@ interface ClientStoreInterface
 
     public function find(string $clientId): ?Client;
 
+    /**
+     * @return list<Client>
+     */
+    public function all(): array;
+
     public function replaceSecretHash(string $clientId, string $secretHash): ClientChange;
 
     public function disable(string $clientId, int $now): ClientChange;
