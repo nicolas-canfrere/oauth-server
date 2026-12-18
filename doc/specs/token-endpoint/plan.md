@@ -396,7 +396,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T03 — Authentifier un client : la décision, le résultat et le log
 
-- Status: todo
+- Status: done
 - Implements: CON-03 (entrée, sortie, erreur, lignes 2 à 9 de la décision, le log `notice`), INV-13, INV-14, INV-15, INV-16 (hors blocage), INV-30 (niveau `notice`), INV-31 (log et message d'exception), INV-33 (un succès n'écrit aucun log), SC-01 et SC-03 (le résultat du cas d'usage), SC-04 (les neuf causes, sur le cas d'usage), DEC-06, DEC-12, DEC-22
 - Files: create `src/Core/Application/Clients/AuthenticateClientCommand.php`,
   `src/Core/Application/Clients/AuthenticateClientHandler.php`, `src/Core/Application/Clients/IdentifiedClient.php`,

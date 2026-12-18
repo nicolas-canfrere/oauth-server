@@ -46,4 +46,5 @@ enum RefusalReason: string
     case ClientNotConfidential = 'client_not_confidential';
     case ClientAlreadyDisabled = 'client_already_disabled';
     case ClientAlreadyActive = 'client_already_active';
+    case ClientAuthenticationFailed = 'client_authentication_failed';
 }
