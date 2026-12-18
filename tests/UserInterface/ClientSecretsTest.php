@@ -59,12 +59,11 @@ final class ClientSecretsTest extends KernelTestCase
         $secondSecret = self::valueOf('client_secret', $secretChange);
         self::assertSame(1, substr_count($confidentialRegistration->getDisplay(), $firstSecret));
         self::assertSame(1, substr_count($secretChange->getDisplay(), $secondSecret));
-        $forbidden = [
-            $firstSecret,
-            $secondSecret,
-            (string) Base64Url::decode($firstSecret),
-            (string) Base64Url::decode($secondSecret),
-        ];
+        $firstSecretBytes = Base64Url::decode($firstSecret);
+        $secondSecretBytes = Base64Url::decode($secondSecret);
+        self::assertIsString($firstSecretBytes);
+        self::assertIsString($secondSecretBytes);
+        $forbidden = [$firstSecret, $secondSecret, $firstSecretBytes, $secondSecretBytes];
         $written = [];
         foreach ([...$successes, ...$refusals] as $command) {
             $written[] = $command->getErrorOutput();
