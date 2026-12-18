@@ -556,7 +556,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T05 — L'exception d'erreur OAuth et son écouteur
 
-- Status: todo
+- Status: done
 - Implements: CON-01 (la forme de la réponse : statut, `Content-Type`, `Cache-Control`, défi, corps), INV-19 (le statut et le défi d'un `invalid_client`), INV-22, INV-46, SC-35, DEC-05, DEC-13 (`no-store`), DEC-14 (l'écouteur), DEC-21, DEC-25, DEC-27
 - Files: create `src/UserInterface/Http/OAuthErrorException.php`, `src/UserInterface/Http/OAuthErrorListener.php`,
   `tests/UserInterface/Http/OAuthErrorListenerTest.php`
