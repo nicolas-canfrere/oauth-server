@@ -610,7 +610,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T06 — La route `POST /token` et la lecture du corps
 
-- Status: todo
+- Status: done
 - Implements: CON-01 (la route, les cas 1, 2, 3, 8, 9, 10, 11 et 12, la description OpenAPI), CON-02 (la lecture du corps ; les trois premiers champs de la requête lue), INV-01, INV-02, INV-03, INV-04, INV-05, INV-06, INV-07, INV-08, INV-09, INV-11 (« un `client_secret` sans `client_id` »), INV-12 (« ni `client_id` ni `client_secret` », et un en-tête qui n'est pas Basic), INV-17, INV-18 (par le corps), INV-19 (`400` sans en-tête), INV-20, INV-21, INV-22, INV-30 (par HTTP), INV-33 (un succès), INV-43, INV-44, SC-01, SC-03, SC-04, SC-06, SC-07, SC-08, SC-09, SC-10, SC-11, SC-12, SC-13, SC-14 (la ligne du corps), SC-17, SC-19 (quatrième ligne), SC-21, SC-22, SC-23, DEC-03, DEC-04, DEC-06, DEC-13, DEC-14, DEC-15, DEC-16, DEC-17, DEC-18 (un autre schéma), DEC-19 (sans en-tête Basic), DEC-23, DEC-24
 - Files: create `src/UserInterface/Http/TokenRequest.php`, `src/UserInterface/Http/TokenRequestResolver.php`,
   `src/UserInterface/Http/IssueTokenController.php`, `tests/UserInterface/Http/IssueTokenControllerTest.php`,
