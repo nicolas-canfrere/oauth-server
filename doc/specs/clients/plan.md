@@ -191,7 +191,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T01 — La table `client`
 
-- Status: todo
+- Status: done
 - Implements: CON-05, INV-34, INV-35, INV-36, SC-12 (« la base refuse un second client de même client_id », « la base refuse une ligne incohérente »), SC-16, DEC-21, DEC-24
 - Files: create `migrations/Version20261218000000.php`, `tests/Infrastructure/Persistence/ClientTableTest.php`
 - Read first:
