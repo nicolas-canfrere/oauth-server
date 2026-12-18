@@ -12,9 +12,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * Removes every retired server key whose retention delay has elapsed, and writes `<kid> removed` for each of them.
- */
 #[AsCommand(name: 'app:keys:prune', description: 'Removes the retired server keys whose retention delay has elapsed')]
 final class PruneKeysConsoleCommand extends Command
 {

@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * Typed reading of the members of a JWK. A member that is missing or of the wrong type is a `malformed_key` refusal;
- * an unknown member is never read.
- */
 final readonly class Jwk
 {
     private function __construct(private JsonObject $members) {}
@@ -47,6 +43,9 @@ final readonly class Jwk
         return Base64Url::decode($this->string($name)) ?? throw self::malformed('A member of the key is not strict base64url.');
     }
 
+    /**
+     * @param literal-string $message
+     */
     private static function malformed(string $message): RefusalException
     {
         return new RefusalException(RefusalReason::MalformedKey, $message);

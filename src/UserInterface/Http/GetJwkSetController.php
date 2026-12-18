@@ -10,10 +10,6 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
-/**
- * Serves the public form of every server key. A refusal of the handler, an invalid announcement delay, is not caught:
- * the framework answers 500 and logs it, so that the invalid configuration is seen at once.
- */
 final readonly class GetJwkSetController
 {
     public function __construct(

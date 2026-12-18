@@ -9,10 +9,6 @@ use App\Core\Domain\Keys\Delay;
 use App\Core\Domain\Keys\KeyStoreInterface;
 use App\Core\Domain\Keys\ServerKey;
 
-/**
- * Lists every server key, whatever its state, in the order of the key store, with its state and the next instant at
- * which it can change. Both delays are checked first, even when there is no key.
- */
 final readonly class ListKeysHandler
 {
     public function __construct(

@@ -8,10 +8,6 @@ use App\Core\Domain\Jwt\Jwt;
 use App\Core\Domain\Jwt\Key;
 use App\Core\Domain\Jwt\RefusalException;
 
-/**
- * Signs a JWT with the key of the command. A refusal of the domain becomes a `JwtRefusedException` with the
- * same reason and the same message: the handler never lets a type of `Core/Domain` out.
- */
 final readonly class SignJwtHandler
 {
     public function __invoke(SignJwtCommand $command): string

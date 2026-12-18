@@ -12,10 +12,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * Writes one line per server key, `<kid> <algorithm> <state> <next instant>`, where the next instant is written in UTC
- * to the second, or `-` for the active key, which waits for no instant.
- */
 #[AsCommand(name: 'app:keys:list', description: 'Lists the server keys with their state and their next permitted instant')]
 final class ListKeysConsoleCommand extends Command
 {

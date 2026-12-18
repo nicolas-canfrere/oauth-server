@@ -4,17 +4,8 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * The two DER formats written by hand.
- *
- * An ECDSA P-256 signature converts between the DER `SEQUENCE { INTEGER r, INTEGER s }` written by OpenSSL and the
- * 64-byte R‖S form of JWS (RFC 7518, section 3.4). With P-256, every length of the signature fits in one byte.
- *
- * An RSA public key is written as the `SubjectPublicKeyInfo` that `openssl_pkey_get_public` reads.
- */
 final class Der
 {
-    // The length of a coordinate of P-256, and of the R and the S of a signature on this curve.
     public const int P256_INTEGER_LENGTH = 32;
 
     // SEQUENCE { OBJECT IDENTIFIER 1.2.840.113549.1.1.1 (rsaEncryption), NULL }
@@ -22,10 +13,6 @@ final class Der
 
     private const int LONG_FORM = 0x80;
 
-    /**
-     * The input is exactly the output of `openssl_sign`, two integers and no byte in excess: S is read as all the
-     * bytes that follow its length.
-     */
     public static function ecdsaSignatureToRaw(string $der): string
     {
         $rLength = \ord($der[3]);
@@ -69,6 +56,8 @@ final class Der
     /**
      * A DER integer is signed: a leading byte with its high bit set gets a zero byte in front, to stay positive.
      * Zero, which a forged token may carry, is written with one zero byte: a DER integer is never empty.
+     *
+     * @return non-empty-string
      */
     private static function integer(string $bigEndian): string
     {
@@ -80,14 +69,18 @@ final class Der
         return self::element("\x02", $content);
     }
 
+    /**
+     * @param non-empty-string $content
+     *
+     * @return non-empty-string
+     */
     private static function element(string $tag, string $content): string
     {
         return $tag . self::length(\strlen($content)) . $content;
     }
 
     /**
-     * The short form below 128: one byte. Above: the long form, 0x80 plus the number of bytes of the length, then
-     * these bytes. The length is never 0 here: every element written has some content.
+     * @param positive-int $length
      */
     private static function length(int $length): string
     {

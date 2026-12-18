@@ -9,17 +9,10 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\ConsoleOutputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * What the console commands share: how they read their inputs, and how they write a refusal.
- */
 final class ConsoleProtocol
 {
-    // `UserInterface` does not reach `Core/Domain`: the only reason of its own is written here.
     private const string INVALID_USAGE = 'invalid_usage';
 
-    /**
-     * Writes the reason and the message of a refusal on the error output, and nothing on the standard output.
-     */
     public static function refuse(OutputInterface $output, string $reason, string $message): int
     {
         $errorOutput = $output instanceof ConsoleOutputInterface ? $output->getErrorOutput() : $output;
@@ -28,9 +21,6 @@ final class ConsoleProtocol
         return Command::FAILURE;
     }
 
-    /**
-     * Refuses an input that is missing, or that the command does not accept.
-     */
     public static function refuseUsage(OutputInterface $output, string $message): int
     {
         return self::refuse($output, self::INVALID_USAGE, $message);

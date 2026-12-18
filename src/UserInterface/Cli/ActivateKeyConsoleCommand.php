@@ -14,11 +14,6 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * Activates an announced server key, and writes `<kid> active`, then `<kid> retired` for the key that it retired. The
- * command checks itself that the kid is given: Symfony Console declares it optional, so that a missing one is refused
- * with the reason `invalid_usage`.
- */
 #[AsCommand(name: 'app:keys:activate', description: 'Activates an announced server key and retires the active key of its algorithm')]
 final class ActivateKeyConsoleCommand extends Command
 {

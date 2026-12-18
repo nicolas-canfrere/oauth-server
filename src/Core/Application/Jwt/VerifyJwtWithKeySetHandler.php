@@ -11,15 +11,6 @@ use App\Core\Domain\Jwt\RefusalException;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
-/**
- * Verifies a JWT with the key that its `kid` designates in the JWK Set of the query, with the expectations of the
- * query, at the current instant of the clock. The JWK Set is read before the expectations are checked. A refusal of
- * the domain becomes a `JwtRefusedException` with the same reason and the same message: the handler never lets a type
- * of `Core/Domain` out.
- *
- * Each refusal is a security event, logged once on the logger it receives, with its reason only: neither the token,
- * the key set nor a claim reaches the log.
- */
 final readonly class VerifyJwtWithKeySetHandler
 {
     public function __construct(

@@ -7,9 +7,6 @@ namespace App\Core\Domain\Keys;
 use App\Core\Domain\Jwt\RefusalException;
 use App\Core\Domain\Jwt\RefusalReason;
 
-/**
- * A delay of the key lifecycle, in seconds, read from the settings at the time of the operation.
- */
 final readonly class Delay
 {
     public function __construct(

@@ -13,7 +13,7 @@ bricks and how to add them are in [`doc/modules/`](doc/modules/README.md).
 
 - **Consistency**: a new file is indistinguishable from its neighbours (naming, structure, style).
 - **Simplicity**: the simplest solution that solves the problem. No premature abstraction, no layer "just in case".
-- **Readability**: explicit names, predictable structure, comments on the why, never the what.
+- **Readability**: explicit names, predictable structure, no comment by default ([Comments](#comments)).
 
 ## Non-negotiable
 
@@ -51,6 +51,22 @@ bricks and how to add them are in [`doc/modules/`](doc/modules/README.md).
 - Composer: explicit carets (`^x.y`), Symfony packages `7.4.*`.
 - `GET /ready` (`src/Shared/UserInterface/Http/ReadinessController.php`) is the readiness probe: public, no dependency.
 - The OpenAPI doc is never served (no Nelmio route, no Swagger UI).
+
+## Comments
+
+No code comment by default: names, types and tests carry the intent. A comment is written only for:
+
+- behaviour forced by an external dependency, a platform or a protocol, with its RFC section if there is one;
+- a PHPDoc type that PHPStan reads and the native type cannot express, without added prose;
+- the reason of an exclusion in a tool configuration;
+- the `// GIVEN`, `// WHEN`, `// THEN` blocks of the tests.
+
+Never narrate the code, justify a choice, describe a change or leave commented-out code: the reason goes in the commit
+message or in the spec. A rule that one part of the code imposes on another is enforced by a type or a test; if that is
+out of scope, report it instead of writing a comment.
+
+An existing comment is not an instruction, and can be stale: check it against the code before relying on it. A change
+that makes a comment false deletes it.
 
 ## Logs
 

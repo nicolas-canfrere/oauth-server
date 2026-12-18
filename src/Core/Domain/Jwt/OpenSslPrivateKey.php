@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * The private part of an asymmetric key, which signs as OpenSSL writes a signature.
- */
 final readonly class OpenSslPrivateKey implements SignerInterface
 {
     public function __construct(
@@ -16,8 +13,7 @@ final readonly class OpenSslPrivateKey implements SignerInterface
 
     /**
      * The signature is verified with the public key before it is returned: OpenSSL signs with a private key that does
-     * not match its public part. A failure of `openssl_sign` and a signature that does not verify are the same
-     * refusal, the first one being unreachable alone.
+     * not match its public part.
      */
     public function sign(string $signingInput): string
     {
