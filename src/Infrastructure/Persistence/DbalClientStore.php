@@ -97,7 +97,6 @@ final readonly class DbalClientStore implements ClientStoreInterface
      */
     private function change(string $clientId, string $conditionalUpdate, array $parameters): ClientChange
     {
-        // PostgreSQL rejects a text parameter that is not valid UTF-8 with an error instead of matching no row.
         if (!ClientId::isWellFormed($clientId)) {
             return ClientChange::ClientNotFound;
         }
