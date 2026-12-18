@@ -1,7 +1,7 @@
 ---
 feature: token-endpoint
 status: approved
-state: pending
+state: in-progress
 created: 2026-12-18
 completed: none
 brief: doc/specs/token-endpoint/brief.md
