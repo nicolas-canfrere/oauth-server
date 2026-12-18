@@ -11,7 +11,9 @@
     // Infection skips a mutant when its covering tests exceed the timeout; `make mutation` fails on any
     // skipped mutant (a skipped mutant is left out of the MSI). Answer a skip by making the covering tests
     // faster or, with a reason, by raising the timeout: never by excluding code.
-    "timeout": 10,
+    // 30 seconds: the tests that cover the key handlers generate RSA keys, and four threads on the four cores of a
+    // GitHub runner take more than 10 seconds to run them all.
+    "timeout": 30,
     "logs": {
         "text": "var/infection/infection.log",
         "html": "var/infection/infection.html",
