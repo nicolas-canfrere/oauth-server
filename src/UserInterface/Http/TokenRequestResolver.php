@@ -93,7 +93,7 @@ final readonly class TokenRequestResolver implements ValueResolverInterface
     }
 
     /**
-     * @return array<string, non-empty-string> the known parameters that carry a value
+     * @return array<string, non-empty-string>
      */
     private static function readBody(#[\SensitiveParameter] string $body): array
     {
