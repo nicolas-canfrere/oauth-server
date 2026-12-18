@@ -54,6 +54,16 @@ final readonly class DbalClientStore implements ClientStoreInterface
     }
 
     #[\Override]
+    public function replaceSecretHash(string $clientId, string $secretHash): ClientChange
+    {
+        return $this->change(
+            $clientId,
+            "UPDATE client SET secret_hash = ? WHERE client_id = ? AND authentication_method = 'client_secret'",
+            [$secretHash, $clientId],
+        );
+    }
+
+    #[\Override]
     public function disable(string $clientId, int $now): ClientChange
     {
         return $this->change(

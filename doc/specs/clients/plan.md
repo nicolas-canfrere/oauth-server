@@ -621,7 +621,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit. Une méthode
 
 ### T06 — Changer le secret d'un client
 
-- Status: todo
+- Status: done
 - Implements: INV-06, INV-07 (au changement), INV-10, INV-11, INV-32 (changement de secret et ses refus), INV-37 (`replaceSecretHash`), SC-06, SC-07, SC-11 (« je change le secret de C », « de P », « d'un client_id inconnu »), SC-12 (premier scénario : les lignes de l'empreinte, les chaînes mal formées pour ce changement), CON-02 (`ChangeClientSecretHandler`), CON-04 (`client_not_confidential`, l'ordre), CON-06 (« le secret d'un client est changé »), CON-08 (`replaceSecretHash`), DEC-05, DEC-16, DEC-22, DEC-23
 - Files: create `src/Core/Application/Clients/ChangeClientSecretCommand.php`,
   `src/Core/Application/Clients/ChangeClientSecretHandler.php`,

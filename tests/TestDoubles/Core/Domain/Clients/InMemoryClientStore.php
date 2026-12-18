@@ -31,15 +31,33 @@ final class InMemoryClientStore implements ClientStoreInterface, \Countable
     }
 
     #[\Override]
+    public function replaceSecretHash(string $clientId, string $secretHash): ClientChange
+    {
+        return $this->change(
+            $clientId,
+            static fn(Client $client): bool => $client->secretHash !== null,
+            static fn(Client $client): Client => $client->withSecretHash($secretHash),
+        );
+    }
+
+    #[\Override]
     public function disable(string $clientId, int $now): ClientChange
     {
-        return $this->change($clientId, ClientState::Disabled, static fn(Client $client): Client => $client->disable($now));
+        return $this->change(
+            $clientId,
+            static fn(Client $client): bool => $client->state() === ClientState::Active,
+            static fn(Client $client): Client => $client->disable($now),
+        );
     }
 
     #[\Override]
     public function enable(string $clientId): ClientChange
     {
-        return $this->change($clientId, ClientState::Active, static fn(Client $client): Client => $client->enable());
+        return $this->change(
+            $clientId,
+            static fn(Client $client): bool => $client->state() === ClientState::Disabled,
+            static fn(Client $client): Client => $client->enable(),
+        );
     }
 
     #[\Override]
@@ -49,15 +67,16 @@ final class InMemoryClientStore implements ClientStoreInterface, \Countable
     }
 
     /**
+     * @param \Closure(Client): bool $applies
      * @param \Closure(Client): Client $change
      */
-    private function change(string $clientId, ClientState $requested, \Closure $change): ClientChange
+    private function change(string $clientId, \Closure $applies, \Closure $change): ClientChange
     {
         $client = $this->find($clientId);
         if ($client === null) {
             return ClientChange::ClientNotFound;
         }
-        if ($client->state() === $requested) {
+        if (!$applies($client)) {
             return ClientChange::NotApplicable;
         }
 

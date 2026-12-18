@@ -32,6 +32,11 @@ final readonly class Client
         return new self($clientId, $name, $authenticationMethod, $secretHash, $now, null);
     }
 
+    public function withSecretHash(string $secretHash): self
+    {
+        return clone($this, ['secretHash' => $secretHash]);
+    }
+
     public function disable(int $now): self
     {
         return clone($this, ['disabledAt' => $now]);

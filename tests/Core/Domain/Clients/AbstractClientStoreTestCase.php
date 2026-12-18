@@ -184,6 +184,59 @@ abstract class AbstractClientStoreTestCase extends KernelTestCase
     }
 
     /**
+     * @return iterable<string, array{?int}>
+     */
+    public static function states(): iterable
+    {
+        yield 'active' => [null];
+        yield 'disabled' => [self::T0 + 60];
+    }
+
+    #[Test]
+    #[DataProvider('states')]
+    public function it_should_replace_the_secret_hash_of_a_confidential_client_and_change_nothing_else(?int $disabledAt): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client(AuthenticationMethod::ClientSecret, $disabledAt);
+        $other = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+        $store->add($other);
+        $secretHash = hash('sha256', random_bytes(32));
+
+        // WHEN
+        $change = $store->replaceSecretHash($client->clientId, $secretHash);
+
+        // THEN
+        self::assertSame(ClientChange::Applied, $change);
+        self::assertSame(array_replace((array) $client, ['secretHash' => $secretHash]), (array) $store->find($client->clientId));
+        self::assertSame((array) $other, (array) $store->find($other->clientId));
+    }
+
+    #[Test]
+    public function it_should_not_replace_the_secret_hash_of_a_client_that_is_unknown_or_public(): void
+    {
+        // GIVEN
+        $store = $this->createStore();
+        $client = self::client(AuthenticationMethod::None, null);
+        $other = self::client(AuthenticationMethod::ClientSecret, null);
+        $store->add($client);
+        $store->add($other);
+        $secretHash = hash('sha256', random_bytes(32));
+
+        // WHEN
+        $changes = [
+            $store->replaceSecretHash(self::freshClientId(), $secretHash),
+            $store->replaceSecretHash($client->clientId, $secretHash),
+        ];
+
+        // THEN
+        self::assertSame([ClientChange::ClientNotFound, ClientChange::NotApplicable], $changes);
+        self::assertSame((array) $client, (array) $store->find($client->clientId));
+        self::assertSame((array) $other, (array) $store->find($other->clientId));
+    }
+
+    /**
      * @param \Closure(string): string $malformed
      */
     #[Test]
@@ -199,10 +252,11 @@ abstract class AbstractClientStoreTestCase extends KernelTestCase
         $changes = [
             $store->disable($malformed($client->clientId), self::T0 + 60),
             $store->enable($malformed($client->clientId)),
+            $store->replaceSecretHash($malformed($client->clientId), hash('sha256', random_bytes(32))),
         ];
 
         // THEN
-        self::assertSame([ClientChange::ClientNotFound, ClientChange::ClientNotFound], $changes);
+        self::assertSame([ClientChange::ClientNotFound, ClientChange::ClientNotFound, ClientChange::ClientNotFound], $changes);
         self::assertSame((array) $client, (array) $store->find($client->clientId));
     }
 
