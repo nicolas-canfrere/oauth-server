@@ -13,10 +13,6 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * Removes a server key at once, whatever its state, and writes `<kid> removed`. The command checks itself that the kid
- * is given: Symfony Console declares it optional, so that a missing one is refused with the reason `invalid_usage`.
- */
 #[AsCommand(name: 'app:keys:remove', description: 'Removes a server key at once, whatever its state')]
 final class RemoveKeyConsoleCommand extends Command
 {

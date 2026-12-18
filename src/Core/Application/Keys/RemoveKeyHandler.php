@@ -8,11 +8,6 @@ use App\Core\Domain\Jwt\RefusalReason;
 use App\Core\Domain\Keys\KeyStoreInterface;
 use Psr\Log\LoggerInterface;
 
-/**
- * Removes the server key of the kid at once, whatever its state and without waiting for any delay: the way out for a
- * compromised key. No other key changes, so removing the active key leaves its algorithm without a key that signs until
- * the next activation.
- */
 final readonly class RemoveKeyHandler
 {
     public function __construct(

@@ -13,10 +13,8 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
 
 /**
- * Keeps the server keys in the `signing_key` table. An instant is written by `to_timestamp` and read back by
- * `EXTRACT(EPOCH …)`, so that it stays a whole number of Unix seconds from end to end. The sealed key is bound as a
- * large object, which `pdo_pgsql` sends as `bytea` bytes, and is read back in hexadecimal, a text that the driver
- * returns as such where it returns a `bytea` column as a stream.
+ * The sealed key is bound as a large object, which `pdo_pgsql` sends as `bytea` bytes, and is read back in
+ * hexadecimal, a text that the driver returns as such where it returns a `bytea` column as a stream.
  *
  * @phpstan-type Row array{kid: string, algorithm: string, public_jwk: string, sealed_private_jwk: string, created_at: int, activated_at: ?int, retired_at: ?int}
  */
@@ -56,9 +54,6 @@ final readonly class DbalKeyStore implements KeyStoreInterface
         return $row === false ? null : self::serverKey($row);
     }
 
-    /**
-     * The `C` collation compares the kids byte for byte, whatever the collation of the database.
-     */
     #[\Override]
     public function all(): array
     {
@@ -80,10 +75,6 @@ final readonly class DbalKeyStore implements KeyStoreInterface
         return $row === false ? null : self::serverKey($row);
     }
 
-    /**
-     * Locks first every row of the algorithm of the key, so that two activations for the same algorithm run one after
-     * the other: the second one sees the key that the first one activated.
-     */
     #[\Override]
     public function activate(string $kid, int $now): ActivationResult
     {
@@ -104,7 +95,6 @@ final readonly class DbalKeyStore implements KeyStoreInterface
 
             $active = array_find($keysOfItsAlgorithm, static fn(ServerKey $key): bool => $key->state() === KeyState::Active);
             $retired = $active?->retire($now);
-            // The retirement comes first: the unique index allows one active key per algorithm.
             if ($retired !== null) {
                 $this->updateInstants($retired);
             }

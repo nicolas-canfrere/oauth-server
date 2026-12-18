@@ -4,11 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * A JSON object in UTF-8, read without the array mode of `json_decode`: a nested JSON object is a `\stdClass` and a
- * nested JSON array a list, where the array mode makes an array of both and takes `{"0":"b"}` for a list. Every check
- * of a key, a header or claims reads its values here. Of a duplicated name, `json_decode` keeps the last value.
- */
 final readonly class JsonObject
 {
     /**
@@ -40,7 +35,7 @@ final readonly class JsonObject
     }
 
     /**
-     * @return array<mixed> the value of each member, by name
+     * @return array<mixed>
      */
     public function members(): array
     {
@@ -48,8 +43,6 @@ final readonly class JsonObject
     }
 
     /**
-     * The whole object in array mode: the form given to the caller, never the one a check reads.
-     *
      * @return array<mixed>
      */
     public function toArray(): array

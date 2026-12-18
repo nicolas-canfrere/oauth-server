@@ -13,13 +13,6 @@ use App\Core\Domain\Keys\ServerKey;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
-/**
- * Creates a server key for the algorithm of the command, announced from the current instant of the clock: its private
- * JWK is stored sealed under the encryption secret, its public form in clear beside it. Returns its kid.
- *
- * The algorithm is checked before the encryption secret. A refusal of the domain becomes a `KeyRefusedException` with
- * the same reason and the same message: the handler never lets a type of `Core/Domain` out.
- */
 final readonly class GenerateKeyHandler
 {
     public function __construct(

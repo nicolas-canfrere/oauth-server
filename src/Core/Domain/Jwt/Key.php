@@ -4,10 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * A key bound to exactly one algorithm, loaded from a JWK whose checks apply in a fixed order: the first one that fails
- * gives the reason of the refusal.
- */
 final class Key
 {
     private const int MINIMUM_SECRET_LENGTH = 32;
@@ -18,20 +14,17 @@ final class Key
 
     private const int MINIMUM_MODULUS_BITS = 2048;
 
-    // The members of an RSA JWK that come all together or not at all.
     private const array RSA_PRIME_MEMBERS = ['p', 'q', 'dp', 'dq', 'qi'];
 
-    // The private members of an RSA JWK, and the name OpenSSL gives to each.
     private const array RSA_PRIVATE_COMPONENTS = ['d' => 'd', 'p' => 'p', 'q' => 'q', 'dp' => 'dmp1', 'dq' => 'dmq1', 'qi' => 'iqmp'];
 
     private const array OPERATIONS = ['sign', 'verify'];
 
     /**
-     * @param array<string>|null    $operations    the `key_ops` of the JWK, or null when it has none
+     * @param array<string>|null    $operations
      * @param string|null           $kid           the `kid` of the JWK, or null when it has none
      * @param SignerInterface|null  $signer        what signs for this key, null for a public key
-     * @param array<string, string> $publicMembers the members of the public form that follow `kid`, as the JWK
-     *                                             writes them, empty for an `oct` key
+     * @param array<string, string> $publicMembers
      */
     private function __construct(
         private readonly Algorithm $algorithm,
@@ -64,9 +57,6 @@ final class Key
         return $this->kid;
     }
 
-    /**
-     * The public form of an asymmetric key: JSON text without white space, members in this order.
-     */
     public function publicJwk(): string
     {
         if ($this->publicMembers === []) {
@@ -83,8 +73,7 @@ final class Key
     }
 
     /**
-     * The RFC 7638 thumbprint: SHA-256 of the required members only, in lexicographic order, without white space. The
-     * values are base64url or fixed words, so they need no escaping.
+     * The RFC 7638 thumbprint: SHA-256 of the required members only, in lexicographic order, without white space.
      */
     public function thumbprint(): string
     {
@@ -108,17 +97,11 @@ final class Key
         return $this->allows('verify');
     }
 
-    /**
-     * Refuses, with `key_cannot_sign`, a public key and a key whose `key_ops` do not allow it.
-     */
     public function assertCanSign(): void
     {
         $this->signer();
     }
 
-    /**
-     * Refuses, with `key_cannot_verify`, a key whose `key_ops` do not allow it.
-     */
     public function assertCanVerify(): void
     {
         if (!$this->canVerify()) {
@@ -174,7 +157,6 @@ final class Key
         // Built from n and e even for a private key: `openssl_verify` refuses a private RSA key built from its members.
         $pem = \sprintf("-----BEGIN PUBLIC KEY-----\n%s\n-----END PUBLIC KEY-----", base64_encode(Der::rsaSubjectPublicKeyInfo($public['n'], $public['e'])));
         $publicKey = new OpenSslPublicKey(self::acceptedByOpenSsl(openssl_pkey_get_public($pem)));
-        // OpenSSL refuses no RSA key built from its members, even a wrong one: the signature checks it.
         $privateKey = $private ? new OpenSslPrivateKey(self::acceptedByOpenSsl(openssl_pkey_new(['rsa' => $components])), $publicKey) : null;
 
         $publicMembers = ['n' => $jwk->string('n'), 'e' => $jwk->string('e')];
@@ -182,9 +164,6 @@ final class Key
         return new self($algorithm, $operations, $kid, $publicKey, $privateKey, $publicMembers);
     }
 
-    /**
-     * The prime factors and their exponents come all together, and only with `d`.
-     */
     private static function checkRsaPrimes(Jwk $jwk, bool $private): void
     {
         $present = \count(array_filter(self::RSA_PRIME_MEMBERS, $jwk->has(...)));
@@ -193,9 +172,6 @@ final class Key
         }
     }
 
-    /**
-     * An RSA integer is written in the fewest bytes: a leading zero byte is refused.
-     */
     private static function rsaInteger(Jwk $jwk, string $name): string
     {
         $bytes = $jwk->bytes($name);
@@ -206,9 +182,6 @@ final class Key
         return $bytes;
     }
 
-    /**
-     * The integer has no leading zero byte: only its first byte may have unused high bits.
-     */
     private static function bitLength(string $integer): int
     {
         return 8 * \strlen($integer) - 8 + \strlen(decbin(\ord($integer[0] ?? "\x00")));
@@ -221,7 +194,6 @@ final class Key
             throw new RefusalException(RefusalReason::UnsupportedKey, 'The curve of the key is not supported.');
         }
 
-        // Only refuses a `crv` that is absent or not a string: a string other than `P-256` is refused above.
         $jwk->string('crv');
         $x = self::coordinate($jwk, 'x');
         $y = self::coordinate($jwk, 'y');
@@ -237,9 +209,6 @@ final class Key
         return new self($algorithm, $operations, $kid, new EcdsaPublicKey($publicKey), $privateKey, $publicMembers);
     }
 
-    /**
-     * Refuses a `d` whose public point is not the one of `x` and `y`.
-     */
     private static function ecPrivateKey(\OpenSSLAsymmetricKey $publicKey, string $d): \OpenSSLAsymmetricKey
     {
         $privateKey = self::ecKey(['d' => $d]);
@@ -252,7 +221,7 @@ final class Key
     }
 
     /**
-     * @param array<string, string> $components the members of the key on the curve, as OpenSSL names them
+     * @param array<string, string> $components
      */
     private static function ecKey(array $components): \OpenSSLAsymmetricKey
     {
@@ -270,8 +239,6 @@ final class Key
     }
 
     /**
-     * The result of an OpenSSL call, or the refusal `invalid_key` when OpenSSL returns false.
-     *
      * @template T
      *
      * @param T|false $result
@@ -284,9 +251,6 @@ final class Key
     }
 
     /**
-     * The checks shared by every key type, in this order: `key_ops`, `alg` and `kid` are well formed, then `oth`, `use`
-     * and `key_ops` are supported, then the algorithm is given, supported and bound to the key type.
-     *
      * @return array{Algorithm, array<string>|null, string|null}
      */
     private static function declaredUsage(Jwk $jwk, ?string $requested, string $type): array

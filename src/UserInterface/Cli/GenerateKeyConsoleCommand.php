@@ -13,10 +13,6 @@ use Symfony\Component\Console\Input\InputArgument;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * Creates an announced server key, and writes `<kid> announced`. The command checks itself that the algorithm is
- * given: Symfony Console declares it optional, so that a missing one is refused with the reason `invalid_usage`.
- */
 #[AsCommand(name: 'app:keys:generate', description: 'Creates an announced server key for an algorithm')]
 final class GenerateKeyConsoleCommand extends Command
 {

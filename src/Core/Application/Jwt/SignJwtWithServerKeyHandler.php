@@ -13,14 +13,6 @@ use App\Core\Domain\Keys\KeyStoreInterface;
 use App\Core\Domain\Keys\ServerKey;
 use Psr\Log\LoggerInterface;
 
-/**
- * Signs a JWT with the active server key of the algorithm of the command, opened under the encryption secret. The
- * active key is looked up before the secret is checked, and the secret before the sealed key is opened. A refusal of
- * the domain becomes a `JwtRefusedException` with the same reason and the same message: the handler never lets a type
- * of `Core/Domain` out.
- *
- * A sealed key that does not open is the only refusal logged: nothing in the normal course of the server produces it.
- */
 final readonly class SignJwtWithServerKeyHandler
 {
     public function __construct(

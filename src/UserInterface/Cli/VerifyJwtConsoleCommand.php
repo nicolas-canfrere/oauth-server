@@ -17,13 +17,6 @@ use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Input\InputOption;
 use Symfony\Component\Console\Output\OutputInterface;
 
-/**
- * Verifies a JWT with a JWK, or with a JWK Set. The command checks itself that exactly one of `--key` and `--jwks`,
- * the type and the token are given, that `--alg` is not given with `--jwks`, and that exactly one of `--iss` and
- * `--no-iss`, and exactly one of `--aud` and `--no-aud`, are given: Symfony Console declares them optional, so that a
- * missing one is refused with the reason `invalid_usage`. The command has no clock: only the handlers read the current
- * instant.
- */
 #[AsCommand(name: 'app:jwt:verify', description: 'Verifies a JWT with a JWK or a JWK Set')]
 final class VerifyJwtConsoleCommand extends Command
 {
@@ -144,9 +137,6 @@ final class VerifyJwtConsoleCommand extends Command
         );
     }
 
-    /**
-     * Whether the expectation `$name` is given, or its dispensation `no-$name`, but not both.
-     */
     private static function isGivenOrDispensed(InputInterface $input, string $name): bool
     {
         return \is_string($input->getOption($name)) !== $input->getOption('no-' . $name);

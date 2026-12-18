@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Application\Jwt;
 
-/**
- * A verified JWT: the decoded header and claims, as text and in array mode.
- */
 final readonly class VerifiedJwt
 {
     /**

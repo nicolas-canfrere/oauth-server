@@ -10,10 +10,6 @@ use App\Core\Domain\Keys\KeyStoreInterface;
 use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 
-/**
- * Removes every retired server key whose retention delay has elapsed at the current instant of the clock, and no
- * other key. Returns their kids, in the order of the key store. The retention delay is checked first, before any read.
- */
 final readonly class PruneKeysHandler
 {
     public function __construct(

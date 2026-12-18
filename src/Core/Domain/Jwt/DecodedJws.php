@@ -4,13 +4,10 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * A JWS whose signature was verified: the decoded header and payload, as received.
- */
 final readonly class DecodedJws
 {
     /**
-     * @param array<int|string, mixed> $header the header decoded in array mode
+     * @param array<int|string, mixed> $header
      */
     public function __construct(
         public string $headerJson,

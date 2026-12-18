@@ -8,12 +8,6 @@ use App\Core\Domain\Jwt\Key;
 use App\Core\Domain\Jwt\RefusalException;
 use App\Core\Domain\Jwt\RefusalReason;
 
-/**
- * Seals a generated private JWK under the key encryption secret, and opens a sealed key. A sealed key is a random
- * 24-byte nonce followed by the `sodium_crypto_secretbox` ciphertext of the JWK text.
- *
- * Neither the secret nor a private member ever reaches a refusal message.
- */
 final readonly class KeySeal
 {
     private string $secret;
@@ -38,10 +32,6 @@ final readonly class KeySeal
         return $nonce . sodium_crypto_secretbox($privateJwk, $nonce, $this->secret);
     }
 
-    /**
-     * Refuses, with `unreadable_key`, a sealed key that does not decrypt, whose text does not load, or whose loaded key
-     * is not the key of the kid.
-     */
     public function open(string $sealed, string $kid): Key
     {
         $privateJwk = $this->decrypt($sealed);
@@ -52,7 +42,6 @@ final readonly class KeySeal
                     return $key;
                 }
             } catch (RefusalException) {
-                // The decrypted text is not a key that can be loaded: the sealed key is unreadable.
             }
         }
 
@@ -68,7 +57,6 @@ final readonly class KeySeal
                 $this->secret,
             );
         } catch (\SodiumException) {
-            // A sealed key shorter than its nonce.
             return null;
         }
 

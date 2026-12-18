@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Core\Domain\Jwt;
 
-/**
- * The secret of an `oct` key: whoever holds it both signs and verifies.
- */
 final readonly class HmacSecret implements SignerInterface, VerifierInterface
 {
     public function __construct(

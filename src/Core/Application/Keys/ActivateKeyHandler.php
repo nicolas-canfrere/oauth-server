@@ -13,14 +13,6 @@ use Psr\Clock\ClockInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\LogLevel;
 
-/**
- * Activates the server key of the kid at the current instant of the clock, and retires the active key of its
- * algorithm. Returns the kid of the retired key, or null when the algorithm had no active key.
- *
- * The announcement delay is checked first, before any read. An announced key is refused before the end of that delay,
- * unless the command forces. Whether the key exists and is announced is left to the key store, which checks it in the
- * same operation as the change: its answer becomes the refusal.
- */
 final readonly class ActivateKeyHandler
 {
     public function __construct(
@@ -47,7 +39,6 @@ final readonly class ActivateKeyHandler
             throw self::refusal($result->outcome);
         }
 
-        // Only a forced activation can come before the end of the announcement delay.
         $level = $key->isTooEarlyToActivate($now, $announcement) ? LogLevel::WARNING : LogLevel::INFO;
         $this->logger->log($level, 'Signing key activated', ['kid' => $key->kid, 'algorithm' => $key->algorithm]);
         if ($result->retired === null) {
