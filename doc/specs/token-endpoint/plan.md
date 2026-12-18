@@ -2,7 +2,7 @@
 feature: token-endpoint
 status: approved
 spec: doc/specs/token-endpoint/spec.md
-base: 9e7f948cb5ada822a1c76dc6e73559a10afcce02
+base: 217a221c97b9946957003ebe76ac0aa86395c5ac
 ---
 
 # Plan — token-endpoint
