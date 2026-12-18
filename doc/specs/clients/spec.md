@@ -1,9 +1,9 @@
 ---
 feature: clients
 status: approved
-state: in-progress
+state: done
 created: 2026-12-18
-completed: none
+completed: 2026-12-19
 brief: doc/specs/clients/brief.md
 ticket: none
 services: oauth-server
