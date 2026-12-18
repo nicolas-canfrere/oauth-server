@@ -485,7 +485,7 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 
 ### T04 — Bloquer un couple au dixième échec
 
-- Status: todo
+- Status: done
 - Implements: CON-03 (ligne 1 de la décision, les effets d'un échec sur le compteur, le log `warning`, l'instant lu une fois), INV-16 (« si leur couple n'est pas bloqué »), INV-24, INV-25, INV-26, INV-27, INV-28, INV-29, INV-30 (niveau `warning`), SC-24 (sur le cas d'usage), SC-25, SC-26, SC-27 (sur le cas d'usage), SC-28, DEC-04 (le blocage avant la lecture du client), DEC-08, DEC-09, DEC-10 (le même refus)
 - Files: modify `src/Core/Application/Clients/AuthenticateClientHandler.php`,
   `src/Core/Application/Clients/AuthenticationFailureCause.php`,

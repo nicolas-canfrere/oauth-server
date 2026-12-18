@@ -11,4 +11,5 @@ enum AuthenticationFailureCause: string
     case WrongSecret = 'wrong_secret';
     case MissingSecret = 'missing_secret';
     case UnexpectedSecret = 'unexpected_secret';
+    case Throttled = 'throttled';
 }

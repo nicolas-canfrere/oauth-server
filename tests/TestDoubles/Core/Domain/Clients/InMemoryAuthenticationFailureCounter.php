@@ -6,7 +6,7 @@ namespace App\Tests\TestDoubles\Core\Domain\Clients;
 
 use App\Core\Domain\Clients\AuthenticationFailureCounterInterface;
 
-final class InMemoryAuthenticationFailureCounter implements AuthenticationFailureCounterInterface
+final class InMemoryAuthenticationFailureCounter implements AuthenticationFailureCounterInterface, \Countable
 {
     /** @var array<string, array{failures: int, windowStartedAt: int}> */
     private array $counters = [];
@@ -30,6 +30,17 @@ final class InMemoryAuthenticationFailureCounter implements AuthenticationFailur
         $this->counters[$key] = $counter === null || $now >= $counter['windowStartedAt'] + self::WINDOW
             ? ['failures' => 1, 'windowStartedAt' => $now]
             : ['failures' => $counter['failures'] + 1, 'windowStartedAt' => $counter['windowStartedAt']];
+    }
+
+    #[\Override]
+    public function count(): int
+    {
+        return \count($this->counters);
+    }
+
+    public function failures(string $clientId, string $ipAddress): int
+    {
+        return $this->counters[self::key($clientId, $ipAddress)]['failures'] ?? 0;
     }
 
     private static function key(string $clientId, string $ipAddress): string

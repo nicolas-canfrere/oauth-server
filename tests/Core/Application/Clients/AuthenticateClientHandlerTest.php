@@ -16,6 +16,7 @@ use App\Core\Application\Clients\RegisterClientHandler;
 use App\Core\Domain\Clients\ClientSecret;
 use App\Core\Domain\Jwt\Base64Url;
 use App\Tests\Support\Jwt\RefusalCaptureTrait;
+use App\Tests\TestDoubles\Core\Domain\Clients\InMemoryAuthenticationFailureCounter;
 use App\Tests\TestDoubles\Core\Domain\Clients\InMemoryClientStore;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
@@ -195,9 +196,263 @@ final class AuthenticateClientHandlerTest extends TestCase
         );
     }
 
-    private static function handler(InMemoryClientStore $clients, TestHandler $logs): AuthenticateClientHandler
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function throttledAuthentications(): iterable
     {
-        return new AuthenticateClientHandler($clients, new Logger('app', [$logs]));
+        yield 'wrong secret' => ['wrongSecret'];
+        yield 'unknown client' => ['unknownClient'];
+        yield 'disabled client' => ['disabledClient'];
+        yield 'missing secret' => ['missingSecret'];
+        yield 'unexpected secret' => ['unexpectedSecret'];
+    }
+
+    #[Test]
+    #[DataProvider('throttledAuthentications')]
+    public function it_should_block_a_couple_at_the_tenth_failure_whatever_the_cause(string $situation): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $logs = new TestHandler();
+        $failures = new InMemoryAuthenticationFailureCounter();
+        $clock = self::clock();
+        $handler = self::handler($clients, $logs, $failures, $clock);
+        [$confidentialId, $secret] = self::registerClient($clients, 'client_secret');
+        [$disabledId] = self::registerClient($clients, 'client_secret');
+        self::disable($clients, $disabledId);
+        [$publicId] = self::registerClient($clients, 'none');
+        [$clientId, $presentedSecret] = match ($situation) {
+            'wrongSecret' => [$confidentialId, ClientSecret::generate()],
+            'unknownClient' => [Base64Url::encode(random_bytes(16)), $secret],
+            'disabledClient' => [$disabledId, $secret],
+            'missingSecret' => [$confidentialId, null],
+            default => [$publicId, $secret],
+        };
+        for ($attempt = 0; $attempt < 10; ++$attempt) {
+            self::refusalOf($handler, $clientId, $presentedSecret);
+            self::assertSame(Level::Notice, $logs->getRecords()[$attempt]->level);
+        }
+        $logs->clear();
+        $clock->sleep(299);
+
+        // WHEN
+        $refusal = self::refusalOf($handler, $clientId, $presentedSecret);
+
+        // THEN
+        self::assertSame('client_authentication_failed', $refusal->reason);
+        self::assertCount(1, $logs->getRecords());
+        $record = $logs->getRecords()[0];
+        self::assertSame(Level::Warning, $record->level);
+        self::assertSame(['cause' => 'throttled', 'client_id' => $clientId, 'ip_address' => self::IP_ADDRESS], $record->context);
+        self::assertSame(10, $failures->failures($clientId, self::IP_ADDRESS));
+    }
+
+    #[Test]
+    public function it_should_refuse_the_right_secret_while_the_couple_is_blocked(): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $logs = new TestHandler();
+        $clock = self::clock();
+        $handler = self::handler($clients, $logs, new InMemoryAuthenticationFailureCounter(), $clock);
+        [$clientId, $secret] = self::registerClient($clients, 'client_secret');
+        self::failTimes($handler, $clientId, 10);
+        $logs->clear();
+        $clock->sleep(299);
+
+        // WHEN
+        $refusal = self::refusalOf($handler, $clientId, $secret);
+
+        // THEN
+        self::assertSame('client_authentication_failed', $refusal->reason);
+        self::assertCount(1, $logs->getRecords());
+        self::assertSame(Level::Warning, $logs->getRecords()[0]->level);
+        self::assertSame('throttled', $logs->getRecords()[0]->context['cause']);
+    }
+
+    #[Test]
+    public function it_should_not_block_a_couple_before_the_tenth_failure(): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $handler = self::handler($clients, new TestHandler());
+        [$clientId, $secret] = self::registerClient($clients, 'client_secret');
+        self::failTimes($handler, $clientId, 9);
+
+        // WHEN
+        $identified = $handler(new AuthenticateClientCommand($clientId, $secret, self::IP_ADDRESS));
+
+        // THEN
+        self::assertSame($clientId, $identified->clientId);
+        self::assertTrue($identified->authenticated);
+    }
+
+    #[Test]
+    public function it_should_identify_the_client_again_once_the_window_is_over(): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $failures = new InMemoryAuthenticationFailureCounter();
+        $clock = self::clock();
+        $handler = self::handler($clients, new TestHandler(), $failures, $clock);
+        [$clientId, $secret] = self::registerClient($clients, 'client_secret');
+        self::failTimes($handler, $clientId, 10);
+        $clock->sleep(300);
+        $identifiedAfterTheWindow = $handler(new AuthenticateClientCommand($clientId, $secret, self::IP_ADDRESS));
+        self::failTimes($handler, $clientId, 1);
+        $clock->sleep(1);
+
+        // WHEN
+        $identified = $handler(new AuthenticateClientCommand($clientId, $secret, self::IP_ADDRESS));
+
+        // THEN
+        self::assertTrue($identifiedAfterTheWindow->authenticated);
+        self::assertSame($clientId, $identified->clientId);
+        self::assertTrue($identified->authenticated);
+        self::assertSame(1, $failures->failures($clientId, self::IP_ADDRESS));
+    }
+
+    /**
+     * @return iterable<string, array{string}>
+     */
+    public static function otherCouples(): iterable
+    {
+        yield 'same client from another address' => ['anotherAddress'];
+        yield 'another client from the same address' => ['anotherClient'];
+    }
+
+    #[Test]
+    #[DataProvider('otherCouples')]
+    public function it_should_not_block_another_couple(string $situation): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $handler = self::handler($clients, new TestHandler());
+        [$blockedId, $blockedSecret] = self::registerClient($clients, 'client_secret');
+        [$otherId, $otherSecret] = self::registerClient($clients, 'client_secret');
+        self::failTimes($handler, $blockedId, 10);
+        $command = match ($situation) {
+            'anotherAddress' => new AuthenticateClientCommand($blockedId, $blockedSecret, '192.0.2.2'),
+            default => new AuthenticateClientCommand($otherId, $otherSecret, self::IP_ADDRESS),
+        };
+
+        // WHEN
+        $identified = $handler($command);
+
+        // THEN
+        self::assertSame($command->clientId, $identified->clientId);
+        self::assertTrue($identified->authenticated);
+    }
+
+    #[Test]
+    #[DataProvider('clientIdsThatAreNotWellFormed')]
+    public function it_should_never_count_a_client_id_that_is_not_well_formed(string $presentedClientId): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $logs = new TestHandler();
+        $failures = new InMemoryAuthenticationFailureCounter();
+        $handler = self::handler($clients, $logs, $failures);
+        [$confidentialId] = self::registerClient($clients, 'client_secret');
+        $clientId = str_replace('CONFIDENTIAL', $confidentialId, $presentedClientId);
+        $logs->clear();
+
+        // WHEN
+        for ($attempt = 0; $attempt < 11; ++$attempt) {
+            self::refusalOf($handler, $clientId, 'x');
+        }
+
+        // THEN
+        self::assertCount(11, $logs->getRecords());
+        foreach ($logs->getRecords() as $record) {
+            self::assertSame(Level::Notice, $record->level);
+            self::assertSame(['cause' => 'unknown_client', 'client_id' => null, 'ip_address' => self::IP_ADDRESS], $record->context);
+        }
+        self::assertCount(0, $failures);
+    }
+
+    #[Test]
+    public function it_should_not_change_the_counter_on_a_success(): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $logs = new TestHandler();
+        $failures = new InMemoryAuthenticationFailureCounter();
+        $clock = self::clock();
+        $handler = self::handler($clients, $logs, $failures, $clock);
+        [$clientId, $secret] = self::registerClient($clients, 'client_secret');
+        self::failTimes($handler, $clientId, 9);
+        $clock->sleep(1);
+        $identified = $handler(new AuthenticateClientCommand($clientId, $secret, self::IP_ADDRESS));
+        $failuresAfterTheSuccess = $failures->failures($clientId, self::IP_ADDRESS);
+        $clock->sleep(1);
+        self::failTimes($handler, $clientId, 1);
+        $clock->sleep(1);
+        $logs->clear();
+
+        // WHEN
+        $refusal = self::refusalOf($handler, $clientId, $secret);
+
+        // THEN
+        self::assertTrue($identified->authenticated);
+        self::assertSame(9, $failuresAfterTheSuccess);
+        self::assertSame('client_authentication_failed', $refusal->reason);
+        self::assertCount(1, $logs->getRecords());
+        self::assertSame(Level::Warning, $logs->getRecords()[0]->level);
+        self::assertSame('throttled', $logs->getRecords()[0]->context['cause']);
+    }
+
+    #[Test]
+    public function it_should_create_no_counter_on_a_success(): void
+    {
+        // GIVEN
+        $clients = new InMemoryClientStore();
+        $failures = new InMemoryAuthenticationFailureCounter();
+        $handler = self::handler($clients, new TestHandler(), $failures);
+        [$confidentialId, $secret] = self::registerClient($clients, 'client_secret');
+        [$publicId] = self::registerClient($clients, 'none');
+
+        // WHEN
+        $handler(new AuthenticateClientCommand($confidentialId, $secret, self::IP_ADDRESS));
+        $handler(new AuthenticateClientCommand($publicId, null, self::IP_ADDRESS));
+
+        // THEN
+        self::assertCount(0, $failures);
+    }
+
+    private static function clock(): MockClock
+    {
+        return new MockClock(new \DateTimeImmutable('@' . self::T0));
+    }
+
+    private static function handler(
+        InMemoryClientStore $clients,
+        TestHandler $logs,
+        ?InMemoryAuthenticationFailureCounter $failures = null,
+        ?MockClock $clock = null,
+    ): AuthenticateClientHandler {
+        return new AuthenticateClientHandler(
+            $clients,
+            $failures ?? new InMemoryAuthenticationFailureCounter(),
+            $clock ?? self::clock(),
+            new Logger('app', [$logs]),
+        );
+    }
+
+    private static function refusalOf(AuthenticateClientHandler $handler, string $clientId, ?string $secret): ClientRefusedException
+    {
+        return self::captureRefusalOf(
+            static fn() => $handler(new AuthenticateClientCommand($clientId, $secret, self::IP_ADDRESS)),
+            ClientRefusedException::class,
+        );
+    }
+
+    private static function failTimes(AuthenticateClientHandler $handler, string $clientId, int $times): void
+    {
+        for ($attempt = 0; $attempt < $times; ++$attempt) {
+            self::refusalOf($handler, $clientId, ClientSecret::generate());
+        }
     }
 
     /**
