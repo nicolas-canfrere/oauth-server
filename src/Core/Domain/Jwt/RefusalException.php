@@ -6,6 +6,9 @@ namespace App\Core\Domain\Jwt;
 
 final class RefusalException extends \DomainException
 {
+    /**
+     * @param literal-string $message
+     */
     public function __construct(
         public readonly RefusalReason $reason,
         string $message,

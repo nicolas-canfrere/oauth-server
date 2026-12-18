@@ -43,6 +43,9 @@ final readonly class Jwk
         return Base64Url::decode($this->string($name)) ?? throw self::malformed('A member of the key is not strict base64url.');
     }
 
+    /**
+     * @param literal-string $message
+     */
     private static function malformed(string $message): RefusalException
     {
         return new RefusalException(RefusalReason::MalformedKey, $message);
