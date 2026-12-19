@@ -171,12 +171,12 @@ Règles propres à cette feature, pour tous les tests :
 
 ## Definition of Done
 
-- [ ] The test suite passes.
-- [ ] Each check of "Commands" passes: `make ci` est vert.
-- [ ] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/token-endpoint/plan.md | sort -u | grep -v until_it_is_read); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien. Le test de garde `…until_it_is_read`, que T08 supprime, en est exclu.
+- [x] The test suite passes.
+- [x] Each check of "Commands" passes: `make ci` est vert.
+- [x] Each SC-nn of the spec has the test that its task names: `for n in $(grep -oE 'it_should_[a-z0-9_]+' doc/specs/token-endpoint/plan.md | sort -u | grep -v until_it_is_read); do grep -rq "function $n(" tests || echo "absent: $n"; done` ne rend rien. Le test de garde `…until_it_is_read`, que T08 supprime, en est exclu.
 - [x] No spec id and no task id in the code: `git diff eedd7bd -- src tests migrations config | grep -nE '^\+.*\b(INV|SC|CON|DEC|Q|T)-?[0-9]{2}\b'` ne rend rien.
 - [x] Each INV-nn of the spec is checked by at least one test: la matrice `doc/specs/token-endpoint/plan-traceability.md` associe chaque INV-nn à ses tests, sans ligne `missing` ni `partial` (`test -f doc/specs/token-endpoint/plan-traceability.md && ! grep -E '\| *(missing|partial) *\|' doc/specs/token-endpoint/plan-traceability.md` réussit). Cette matrice est écrite par `spec-flow` avant l'approbation du plan : aucune tâche ne la crée ni ne la modifie.
-- [ ] No file outside "Files to touch" changed: `git diff --name-only eedd7bd -- . ':!config/reference.php' ':!doc/specs/token-endpoint'`. `spec-flow` écrit `doc/specs/token-endpoint/`, et `config/reference.php` est réécrit par un `make` local : ce bruit ne se commite pas (`git diff --name-only eedd7bd HEAD -- config/reference.php` ne rend rien).
+- [x] No file outside "Files to touch" changed: `git diff --name-only eedd7bd -- . ':!config/reference.php' ':!doc/specs/token-endpoint'`. `spec-flow` écrit `doc/specs/token-endpoint/`, et `config/reference.php` est réécrit par un `make` local : ce bruit ne se commite pas (`git diff --name-only eedd7bd HEAD -- config/reference.php` ne rend rien).
 - [x] No dependency outside section 4.2 of the spec was added: `git diff eedd7bd -- composer.json composer.lock symfony.lock` ne rend rien.
 - [x] The app starts with the command "Run locally", and the nominal scenario SC-01 works by hand :
       `make console CMD='app:clients:register client_secret "Billing API"'` écrit `client_id <id>` puis `client_secret <s>` ;
@@ -185,8 +185,8 @@ Règles propres à cette feature, pour tous les tests :
       `curl -i -X POST http://localhost:8080/token -u "<id>:faux" -d "grant_type=client_credentials"` répond `401`, `WWW-Authenticate: Basic realm="clients"` et le corps `{"error":"invalid_client","error_description":"Client authentication failed."}`.
 - [x] La branche est `feat/token-endpoint` : `git branch --show-current`.
 - [x] Les documents de `doc/specs/token-endpoint/` sont en français (`AGENTS.md`) : lecture du diff de ce dossier.
-- [ ] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112-115`) : `git log eedd7bd..HEAD --format=%s`.
-- [ ] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff eedd7bd -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien ; dans `git diff eedd7bd -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
+- [x] Commits au format Conventional Commits, en anglais (`CONTRIBUTING.md:112-115`) : `git log eedd7bd..HEAD --format=%s`.
+- [x] Tests à la forme du dépôt (`CONTRIBUTING.md:23-27`) : `git diff eedd7bd -- tests | grep -nE '^\+.*function test[A-Z_]'` ne rend rien ; dans `git diff eedd7bd -- tests`, le nombre de lignes ajoutées `// WHEN` et `// THEN` égale celui des lignes ajoutées `#[Test]`.
 - [x] Les doubles sont sous `tests/TestDoubles/`, et chaque fichier de test nouveau est au miroir de sa classe de `src/` (`CONTRIBUTING.md:21`, `:48`) : `git diff --name-only --diff-filter=A eedd7bd -- tests src`. Deux fichiers couvrent autre chose qu'une classe, sur le modèle de `ClientTableTest.php` et de `ClientSecretsTest.php` : `tests/Infrastructure/Persistence/ClientAuthenticationFailureTableTest.php` (la migration) et `tests/UserInterface/PresentedSecretsTest.php` (les fuites).
 - [x] Un cas d'usage se teste par son handler, et le double et l'adaptateur passent la même suite (`CONTRIBUTING.md:46-61`) : `grep -c 'extends AbstractAuthenticationFailureCounterTestCase' tests/Infrastructure/Persistence/DbalAuthenticationFailureCounterTest.php tests/TestDoubles/Core/Domain/Clients/InMemoryAuthenticationFailureCounterTest.php` rend 1 pour chacun.
 - [x] Données uniques par test (`CONTRIBUTING.md:83`) : aucun `client_id` n'est une chaîne littérale de 22 caractères, `git diff eedd7bd -- tests | grep -E "^\+.*'[A-Za-z0-9_-]{22}'" | grep -v "'unsupported_grant_type'"` ne rend que l'exemple du brouillon, `7Fjfp0ZBr1KtDRbnfVdmIw`, qui est un secret.
