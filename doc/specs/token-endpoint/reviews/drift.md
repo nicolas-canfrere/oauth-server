@@ -1,5 +1,5 @@
 ---
-status: open
+status: accepted
 ---
 
 # Drift — token-endpoint
@@ -26,3 +26,24 @@ Décidées par Nicolas le 19 décembre 2026. Chaque preuve a été vérifiée : 
   relecture de T10, en ont montré d'autres : T10 joue toutes les lignes des SC-01 à SC-24 qui présentent un secret.
 - X5 : corriger la spec. La section 6 place maintenant la migration dans `migrations/`, comme la section 4.1. Aucun
   invariant, scénario ni contrat ne change, donc pas de `DEC`. Nicolas a approuvé à nouveau la spec.
+
+# Second contrôle, après T10
+
+Fait le 19 décembre 2026 sur le commit `25bd1de`, par un nouvel auditeur qui n'a pas lu le premier rapport. Ses
+divergences sont numérotées de X6 à X8 (X1 à X3 dans son rapport).
+
+| # | Spec id | Kind | Spec says | Code does | Evidence |
+|---|---|---|---|---|---|
+| X6 | SC-31 (adapter part) | untested | After a failure noted at `t` for one couple and a failure noted at `t + 300` for another couple, the table keeps only the row of the second couple. | The test runs three couples, at `T0`, `T0 + 299` and `T0 + 300`, and expects two rows to remain. The two-couple sequence written in the spec is not run. | tests/Infrastructure/Persistence/DbalAuthenticationFailureCounterTest.php:16 |
+| X7 | SC-29 | untested | For each case of SC-01 to SC-24 where a secret is presented, no secret or base64 form of it appears in a response, a log or an exception message. | The test sends a hand-picked list of requests. Some cases are not sent, for example the SC-16 header `Authorization: Basic base64(a%3Ab:p+q)`. | tests/UserInterface/PresentedSecretsTest.php:44 |
+| X8 | §4.1, repository rule (AGENTS.md, "Comments") | convention | Code comments are limited to the `// GIVEN`, `// WHEN`, `// THEN` blocks, plus behaviour forced by an external dependency or platform. | The new test has a comment explaining a transaction behaviour: "The nested transaction keeps the transaction of the test usable after the refusal." Whether it falls under the external-dependency exception is a judgement. The same comment exists in the unchanged file tests/Infrastructure/Persistence/ClientTableTest.php:46. | tests/Infrastructure/Persistence/ClientAuthenticationFailureTableTest.php:46 |
+
+## Decisions du second contrôle
+
+Décidées par Nicolas le 19 décembre 2026. Chaque preuve a été vérifiée : aucune n'est fausse. X4 est corrigée par T10, et
+X5 dans la spec.
+
+- X6 : accepter. Le test contient le cas de la spec, et prouve en plus qu'un compteur encore valable est gardé.
+- X7 : accepter. SC-16 se vérifie sur la requête lue, qui ne produit ni réponse ni log. Un secret encodé comme un
+  formulaire et présenté par Basic est contrôlé avec le cas de l'annexe B (SC-14).
+- X8 : accepter, même décision que pour X1.
