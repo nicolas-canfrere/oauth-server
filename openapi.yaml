@@ -42,6 +42,71 @@ paths:
                   keys: { description: 'The public JWK of each key', type: array, items: { type: object } }
                 type: object
       security: []
+  /token:
+    post:
+      tags:
+        - Token
+      summary: 'Request a token'
+      description: 'Token endpoint of OAuth 2.1. The client authenticates with its secret, in the body or with HTTP Basic; a public client only gives its client_id. No grant is supported yet: an identified client receives unsupported_grant_type. The route is public.'
+      operationId: post_app_userinterface_http_issuetoken__invoke
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              required:
+                - grant_type
+              properties:
+                grant_type:
+                  description: 'Identifier of the grant that the client uses'
+                  type: string
+                client_id:
+                  description: 'Client identifier, required without the Authorization header'
+                  type: string
+                client_secret:
+                  description: 'Client secret, forbidden with the Authorization header'
+                  type: string
+              type: object
+      responses:
+        '400':
+          description: 'The request is refused: malformed request, failed client authentication without the Authorization header, or unsupported grant'
+          headers:
+            Cache-Control:
+              description: 'Contains no-store'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - error
+                  - error_description
+                properties:
+                  error: { description: 'Error code', type: string, enum: [invalid_request, invalid_client, unsupported_grant_type] }
+                  error_description: { description: 'Human-readable cause, in ASCII', type: string }
+                type: object
+        '401':
+          description: 'Client authentication failed, and the request carried an Authorization header'
+          headers:
+            Cache-Control:
+              description: 'Contains no-store'
+              schema:
+                type: string
+            WWW-Authenticate:
+              description: 'The challenge: Basic realm="clients"'
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                required:
+                  - error
+                  - error_description
+                properties:
+                  error: { description: 'Error code', type: string, enum: [invalid_client] }
+                  error_description: { description: 'Human-readable cause, in ASCII', type: string }
+                type: object
+      security: []
 tags:
   -
     name: Health
@@ -49,4 +114,7 @@ tags:
   -
     name: Keys
     description: 'Public keys of the server.'
+  -
+    name: Token
+    description: 'Token endpoint.'
 
