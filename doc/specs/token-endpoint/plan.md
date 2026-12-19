@@ -134,7 +134,7 @@ Règles propres à cette feature, pour tous les tests :
 | modify | `config/packages/nelmio_api_doc.php` | Le tag `Token` | CON-01 | T06 |
 | modify | `openapi.yaml` | Régénéré par `make openapi`, jamais édité à la main | CON-01, INV-44 | T06 |
 | create | `tests/UserInterface/PresentedSecretsTest.php` | Aucun secret présenté ne sort | SC-29 | T09 |
-| modify | `tests/UserInterface/PresentedSecretsTest.php` | Trois requêtes manquantes | SC-29 | T10 |
+| modify | `tests/UserInterface/PresentedSecretsTest.php` | Les requêtes manquantes | SC-29 | T10 |
 
 ### Files not to touch
 
@@ -1069,34 +1069,67 @@ Chaque tâche n'ajoute à une classe que ce qu'un de ses tests lit.
 - Done when: les tests des deux fichiers passent, `git diff --stat -- src` ne montre rien pour cette tâche, et
   `make ci` est vert.
 
-### T10 — Les trois requêtes qui manquent au test des secrets
+### T10 — Les requêtes qui manquent au test des secrets
 
-- Status: todo
+- Status: done
 - Implements: INV-31, SC-29
-- Files: modify `tests/UserInterface/PresentedSecretsTest.php` (trois requêtes, et l'aide `send` pour la troisième)
+- Files: modify `tests/UserInterface/PresentedSecretsTest.php`
 - Read first:
-  - `doc/specs/token-endpoint/spec.md`, INV-31, SC-17, SC-19 et SC-29.
+  - `doc/specs/token-endpoint/spec.md`, INV-31, SC-04 à SC-08, SC-12 à SC-14, SC-17 à SC-19, SC-24 et SC-29.
   - `tests/UserInterface/PresentedSecretsTest.php` — le test `it_should_never_let_a_presented_secret_out` et son aide
     `send`, qui calcule les valeurs interdites d'une requête.
 - Test first: le contrôle de dérive a montré que SC-29, qui vaut pour chaque cas des SC-01 à SC-24 où un secret est
-  présenté, n'est pas joué pour trois lignes. Cette tâche n'écrit aucun code de `src/`. Le test passe dès qu'il est
-  complété : le comportement existe. S'il échoue, s'arrêter et le signaler, sans corriger `src/` dans cette tâche.
-  - Dans `it_should_never_let_a_presented_secret_out`, qui garde son nom, trois appels de `send` s'ajoutent avant la boucle
-    des onze requêtes. C est le client confidentiel, P le client public, et chaque secret est neuf (`self::fresh()`) :
+  présenté, n'est pas joué pour toutes les lignes. Cette tâche ne laisse aucun changement dans `src/`. Le test passe dès
+  qu'il est complété : le comportement existe. S'il échoue, s'arrêter et le signaler, sans corriger `src/`.
+  - Le test garde son nom, `it_should_never_let_a_presented_secret_out`, et les requêtes qu'il envoie déjà. Des
+    requêtes de la liste peuvent déjà y être : ne pas les doubler, mais corriger celles qui s'écartent de cette tâche, et
+    les remettre dans l'ordre du tableau.
+  - Clients : C, confidentiel, de secret `<s>` ; C2, confidentiel puis désactivé, de secret `<s2>`, à garder ; P, public ;
+    et trois nouveaux : C3, confidentiel, de premier secret `<s3>`, changé ensuite par `app:clients:change-secret` ; P2,
+    public puis désactivé ; C4, confidentiel. `<neuf>` est `self::fresh()`, différent à chaque ligne.
+  - SC-14 : le secret du client D devient `self::fresh() . ' %&+£€'`, et ses deux requêtes le présentent par `urlencode`.
+  - Requêtes à ajouter avant les boucles, dans cet ordre. « Corps C » désigne `grant_type=a&client_id=<C>&client_secret=<s>`.
 
     | Scénario | Requête |
     |---|---|
-    | SC-19, ligne 2 | en-tête Basic de C et d'un secret neuf, corps `grant_type=a&client_id=<P>` |
-    | SC-19, ligne 3 | en-tête Basic de `a+b` et d'un secret neuf, corps `grant_type=a&client_id=a%20b` |
-    | SC-17, ligne 3 | en-tête `Basic`, une tabulation, puis `base64_encode` de C, `:` et un secret neuf ; corps `grant_type=a&client_id=<C>` |
+    | SC-17, ligne 3 | en-tête `Basic`, une tabulation, puis `base64_encode` de C, `:` et `<neuf>` ; corps `grant_type=a&client_id=<C>` |
+    | SC-19, ligne 2 | en-tête Basic de C et `<neuf>`, corps `grant_type=a&client_id=<P>` |
+    | SC-19, ligne 3 | en-tête Basic de `a+b` et `<neuf>`, corps `grant_type=a&client_id=a%20b` |
+    | SC-04, ligne 3 | corps `grant_type=a&client_id=<C3>&client_secret=<s3>` |
+    | SC-04, ligne 4 | corps `grant_type=a&client_id=<C2>&client_secret=<s2>` |
+    | SC-04, ligne 8 | corps `grant_type=a&client_id=<P2>&client_secret=<neuf>` |
+    | SC-05, ligne 3 | en-tête Basic de C2 et `<s2>`, corps `grant_type=a` |
+    | SC-06, lignes 2 et 3 | corps `grant_type=&client_id=<C>&client_secret=<s>`, puis `grant_type&client_id=<C>&client_secret=<s>` |
+    | SC-07, lignes 1, 3 et 4 | corps `grant_type=a&` suivi du corps C, puis corps C suivi de `&scope=x&scope=y`, puis `grant_type=&` suivi du corps C |
+    | SC-08, ligne 2 | corps C suivi de `&client_id[]=z` |
+    | SC-12, lignes 2 à 6 | corps C, avec pour `CONTENT_TYPE` : `multipart/form-data; boundary=x` ; la chaîne vide, pour l'en-tête absent ; `application/x-www-form-urlencoded; charset=UTF-8` ; `APPLICATION/X-WWW-FORM-URLENCODED` ; `application/x-www-form-urlencoded ; charset=UTF-8` |
+    | SC-13, lignes 2 et 3 | corps C suivi de `&scope=%C3`, puis corps C suivi de `&foo=%FF` |
+    | SC-17, lignes 2 et 4 | corps C, avec l'en-tête `Basicxyz`, puis avec un en-tête `Authorization` vide |
+    | SC-18, ligne 7 | corps `grant_type=a`, en-tête `Basic <a>, Basic <b>`, où `<a>` est `base64_encode` de `abc:` et `<neuf>`, et `<b>` celui de `xyz:` et d'un autre `<neuf>` |
+    | SC-18, ligne 8 | corps `grant_type=a`, en-tête `Basic`, une espace, puis `base64_encode` de `abc:`, `<neuf>` et `%FF` mis bout à bout : `%FF` est dans le mot de passe encodé, jamais après le base64 |
 
-  - `send` ne reconnaît que `Basic` suivi d'une espace. Elle doit aussi reconnaître `Basic` suivi d'une tabulation, pour que
-    la valeur encodée et le secret de la troisième requête entrent dans les valeurs interdites.
+  - Boucles du SC-24, après la boucle de onze requêtes qui bloque C, chacune de onze fois la même requête : un `client_id`
+    neuf et `<neuf>` dans le corps ; C2 et `<s2>` dans le corps ; P et `<neuf>` dans le corps ; C4 et `<neuf>` par Basic.
+    Puis une requête de corps C : le bon secret d'un couple bloqué. Une seule aide privée envoie onze fois une requête, pour
+    ces quatre boucles et pour celle qui bloque C.
+  - Les autres lignes ne demandent rien. SC-03, SC-09, SC-21 et SC-22 ne présentent pas de secret, ni SC-18 aux lignes 1,
+    2, 4, 5 et 6, ni SC-04 aux lignes 5, 6 et 9. Dans le SC-11, un secret dans l'URL n'est pas un secret présenté (spec,
+    glossaire). SC-15 et SC-16 se vérifient sur le résolveur, qui ne rend ni réponse ni log.
+  - `send` doit couvrir ces formes. Pour l'en-tête, elle prend chaque valeur encodée qui suit `Basic` et une espace ou une
+    tabulation, jusqu'à une virgule ou la fin : il y en a deux à la ligne 7 du SC-18. Chaque valeur encodée est interdite,
+    et le mot de passe de chacune est un secret. Pour chaque secret, du corps ou d'un en-tête, sont interdits la forme reçue
+    et la forme décodée par `urldecode`, et le `base64_encode` de chacune.
+  - Une valeur interdite n'est jamais vide, et le contrôle des textes d'erreur reste celui des valeurs de plus de trois
+    caractères.
 - Steps:
-  1. Compléter `send`, puis ajouter les trois requêtes. Run `make test R=tests/UserInterface/PresentedSecretsTest.php`.
+  1. Compléter `send`, les clients et les requêtes. Run `make test R=tests/UserInterface/PresentedSecretsTest.php`.
      Expected: pass.
-  2. Contrôler que la troisième requête ne passe pas à vide : remplacer pour un essai, dans `src/`, le texte
-     `The authentication scheme is not supported.` par ce texte suivi de la valeur de l'en-tête. Run la même commande.
-     Expected: fail, sur la valeur encodée ou sur le secret. Annuler cet essai : `git diff -- src` ne montre rien.
+  2. Contrôler que le test ne passe pas à vide, par un essai temporaire dans
+     `src/UserInterface/Http/TokenRequestResolver.php` : ajouter la valeur de l'en-tête à la fin du texte
+     `The authentication scheme is not supported.`. Run la même commande. Expected: fail, sur une valeur interdite de la
+     ligne 3 du SC-17. Annuler l'essai : `git diff --stat -- src` ne montre rien.
   3. Run `make ci`. Expected: pass.
-- Done when: les trois requêtes sont dans le test, `git diff --stat -- src` ne montre rien, et `make ci` est vert.
+  4. Refactor the code of this task in the listed files: remove duplication, clarify names. Keep the behaviour. Run
+     `make ci`. Expected: pass.
+- Done when: chaque ligne des deux listes est envoyée par le test, `git diff --stat -- src` ne montre rien, et `make ci`
+  est vert.

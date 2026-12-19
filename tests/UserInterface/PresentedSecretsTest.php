@@ -46,10 +46,15 @@ final class PresentedSecretsTest extends WebTestCase
         // GIVEN
         $this->start();
         ['id' => $confidential, 'secret' => $secret] = $this->confidential();
-        ['id' => $disabled] = $this->confidential();
+        ['id' => $disabled, 'secret' => $disabledSecret] = $this->confidential();
         $this->runCommand('app:clients:disable', ['client_id' => $disabled]);
         $public = $this->publicClient();
-        $annexSecret = self::fresh();
+        ['id' => $rotated, 'secret' => $rotatedSecret] = $this->confidential();
+        $this->runCommand('app:clients:change-secret', ['client_id' => $rotated]);
+        $disabledPublic = $this->publicClient();
+        $this->runCommand('app:clients:disable', ['client_id' => $disabledPublic]);
+        ['id' => $other] = $this->confidential();
+        $annexSecret = self::fresh() . ' %&+£€';
         $annex = Base64Url::encode(random_bytes(16));
         (new DbalClientStore(self::getContainer()->get(Connection::class)))->add(new Client(
             $annex,
@@ -60,6 +65,7 @@ final class PresentedSecretsTest extends WebTestCase
             null,
         ));
         $this->logs->clear();
+        $credentials = 'grant_type=a&client_id=' . $confidential . '&client_secret=' . $secret;
 
         // WHEN
         $this->send('grant_type=a&client_id=' . $confidential . '&client_secret=' . $secret);
@@ -74,18 +80,53 @@ final class PresentedSecretsTest extends WebTestCase
         $this->send('Grant_Type=a&client_id=' . $confidential . '&client_secret=' . self::fresh());
         $this->send('client_id=' . $confidential . '&client_secret=' . self::fresh(), ['CONTENT_TYPE' => 'application/json']);
         $this->send('grant_type=%FF&client_id=' . $confidential . '&client_secret=' . self::fresh());
-        $this->send('grant_type=a&client_id=' . $annex . '&client_secret=' . $annexSecret);
-        $this->send('grant_type=a', ['HTTP_AUTHORIZATION' => self::basic($annex, $annexSecret)]);
+        $this->send('grant_type=a&client_id=' . $annex . '&client_secret=' . urlencode($annexSecret));
+        $this->send('grant_type=a', ['HTTP_AUTHORIZATION' => self::basic($annex, urlencode($annexSecret))]);
         $this->send('grant_type=a&client_id=' . $confidential . '&client_secret=' . self::fresh(), ['HTTP_AUTHORIZATION' => 'Bearer xyz']);
         $this->send('grant_type=a', ['HTTP_AUTHORIZATION' => 'Basic ' . base64_encode(':' . self::fresh())]);
         $this->send('grant_type=a&client_secret=' . self::fresh(), ['HTTP_AUTHORIZATION' => self::basic($confidential, self::fresh())]);
         $this->send('grant_type=a&client_secret=' . self::fresh());
         $this->send('grant_type=a&client_id=' . $confidential, ['HTTP_AUTHORIZATION' => self::basic($confidential, self::fresh())]);
         $this->send('client_id=' . $confidential . '&client_secret=' . self::fresh());
-        $blockedSecret = self::fresh();
-        for ($attempt = 0; $attempt < 11; ++$attempt) {
-            $this->send('grant_type=a&client_id=' . $confidential . '&client_secret=' . $blockedSecret);
+        $this->send('grant_type=a&client_id=' . $confidential, ['HTTP_AUTHORIZATION' => "Basic\t" . base64_encode($confidential . ':' . self::fresh())]);
+        $this->send('grant_type=a&client_id=' . $public, ['HTTP_AUTHORIZATION' => self::basic($confidential, self::fresh())]);
+        $this->send('grant_type=a&client_id=a%20b', ['HTTP_AUTHORIZATION' => self::basic('a+b', self::fresh())]);
+        $this->send('grant_type=a&client_id=' . $rotated . '&client_secret=' . $rotatedSecret);
+        $this->send('grant_type=a&client_id=' . $disabled . '&client_secret=' . $disabledSecret);
+        $this->send('grant_type=a&client_id=' . $disabledPublic . '&client_secret=' . self::fresh());
+        $this->send('grant_type=a', ['HTTP_AUTHORIZATION' => self::basic($disabled, $disabledSecret)]);
+        $this->send('grant_type=&client_id=' . $confidential . '&client_secret=' . $secret);
+        $this->send('grant_type&client_id=' . $confidential . '&client_secret=' . $secret);
+        $this->send('grant_type=a&' . $credentials);
+        $this->send($credentials . '&scope=x&scope=y');
+        $this->send('grant_type=&' . $credentials);
+        $this->send($credentials . '&client_id[]=z');
+        foreach ([
+            'multipart/form-data; boundary=x',
+            '',
+            'application/x-www-form-urlencoded; charset=UTF-8',
+            'APPLICATION/X-WWW-FORM-URLENCODED',
+            'application/x-www-form-urlencoded ; charset=UTF-8',
+        ] as $contentType) {
+            $this->send($credentials, ['CONTENT_TYPE' => $contentType]);
         }
+        $this->send($credentials . '&scope=%C3');
+        $this->send($credentials . '&foo=%FF');
+        $this->send($credentials, ['HTTP_AUTHORIZATION' => 'Basicxyz']);
+        $this->send($credentials, ['HTTP_AUTHORIZATION' => '']);
+        $this->send('grant_type=a', ['HTTP_AUTHORIZATION' => self::basic('abc', self::fresh()) . ', ' . self::basic('xyz', self::fresh())]);
+        $this->send('grant_type=a', ['HTTP_AUTHORIZATION' => self::basic('abc', self::fresh() . '%FF')]);
+        $blockedSecret = self::fresh();
+        $this->sendTimes(11, 'grant_type=a&client_id=' . $confidential . '&client_secret=' . $blockedSecret);
+        $unknown = Base64Url::encode(random_bytes(16));
+        $unknownSecret = self::fresh();
+        $publicSecret = self::fresh();
+        $otherSecret = self::fresh();
+        $this->sendTimes(11, 'grant_type=a&client_id=' . $unknown . '&client_secret=' . $unknownSecret);
+        $this->sendTimes(11, 'grant_type=a&client_id=' . $disabled . '&client_secret=' . $disabledSecret);
+        $this->sendTimes(11, 'grant_type=a&client_id=' . $public . '&client_secret=' . $publicSecret);
+        $this->sendTimes(11, 'grant_type=a', ['HTTP_AUTHORIZATION' => self::basic($other, $otherSecret)]);
+        $this->send($credentials);
 
         // THEN
         self::assertNotEmpty($this->forbidden);
@@ -108,6 +149,16 @@ final class PresentedSecretsTest extends WebTestCase
     /**
      * @param array<string, ?string> $server
      */
+    private function sendTimes(int $times, string $body, array $server = []): void
+    {
+        for ($attempt = 0; $attempt < $times; ++$attempt) {
+            $this->send($body, $server);
+        }
+    }
+
+    /**
+     * @param array<string, ?string> $server
+     */
     private function send(string $body, array $server = []): void
     {
         $secrets = [];
@@ -116,12 +167,12 @@ final class PresentedSecretsTest extends WebTestCase
             [$name, $value] = explode('=', $pair, 2) + [1 => ''];
             $received[] = urldecode($value);
             if ($name === 'client_secret') {
-                $secrets[] = urldecode($value);
+                $secrets[] = $value;
             }
         }
         $authorization = $server['HTTP_AUTHORIZATION'] ?? '';
-        if (str_starts_with($authorization, 'Basic ')) {
-            $encoded = substr($authorization, 6);
+        preg_match_all('/Basic[ \t]([^,]*)/', $authorization, $matches);
+        foreach ($matches[1] as $encoded) {
             $this->forbidden[] = $encoded;
             $decoded = base64_decode($encoded, true);
             if ($decoded !== false && str_contains($decoded, ':')) {
@@ -132,9 +183,12 @@ final class PresentedSecretsTest extends WebTestCase
             }
         }
         foreach ($secrets as $secret) {
-            $this->forbidden[] = $secret;
-            $this->forbidden[] = base64_encode($secret);
+            foreach ([$secret, urldecode($secret)] as $form) {
+                $this->forbidden[] = $form;
+                $this->forbidden[] = base64_encode($form);
+            }
         }
+        $this->forbidden = array_values(array_filter($this->forbidden, static fn(string $value): bool => $value !== ''));
 
         $this->client->request('POST', '/token', server: $server, content: $body);
 

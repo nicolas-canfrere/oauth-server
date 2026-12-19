@@ -22,7 +22,7 @@ Décidées par Nicolas le 19 décembre 2026. Chaque preuve a été vérifiée : 
   prouvent. Même décision que pour X3 de `clients`.
 - X3 : accepter. `symfony/polyfill-mbstring`, déjà installé, fournit `mb_check_encoding` sans l'extension, que l'image
   contient. Aucune dépendance n'a été ajoutée.
-- X4 : corriger le code, tâche T10. Une troisième requête manque aussi, trouvée en vérifiant la preuve : la ligne du SC-17
-  où une tabulation sépare `Basic` des identifiants encodés.
+- X4 : corriger le code, tâche T10. Deux lignes du SC-19 étaient citées. La vérification de la preuve, puis la première
+  relecture de T10, en ont montré d'autres : T10 joue toutes les lignes des SC-01 à SC-24 qui présentent un secret.
 - X5 : corriger la spec. La section 6 place maintenant la migration dans `migrations/`, comme la section 4.1. Aucun
   invariant, scénario ni contrat ne change, donc pas de `DEC`. Nicolas a approuvé à nouveau la spec.
